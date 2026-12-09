@@ -1,4 +1,5 @@
 
+
 import Database from "better-sqlite3";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -6,14 +7,13 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Connect to SQLite
 const db = new Database(
   path.join(__dirname, "smartsnip.db")
 );
 
 db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
 
-// Create the snippets table if it doesn't exist
 db.exec(`
   CREATE TABLE IF NOT EXISTS snippets (
     id TEXT PRIMARY KEY,
@@ -28,28 +28,31 @@ db.exec(`
   );
 `);
 
-// Safely add new columns to existing databases
 const existingColumns = db
   .prepare("PRAGMA table_info(snippets)")
   .all()
   .map((column) => column.name);
 
-const newColumns = [
-  ["pageTitle", "TEXT"],
-  ["domain", "TEXT"],
-  ["contextText", "TEXT"]
-];
+const newColumns = {
+  pageTitle: "TEXT DEFAULT ''",
+  domain: "TEXT DEFAULT ''",
+  contextText: "TEXT DEFAULT ''",
+  aiSummary: "TEXT DEFAULT ''",
+  aiKeyPoints: "TEXT DEFAULT '[]'",
+  aiTakeaways: "TEXT DEFAULT '[]'",
+  summarizedAt: "TEXT DEFAULT ''"
+};
 
-for (const [columnName, columnType] of newColumns) {
-  if (!existingColumns.includes(columnName)) {
+for (const [column, definition] of Object.entries(newColumns)) {
+  if (!existingColumns.includes(column)) {
     db.exec(
-      `ALTER TABLE snippets ADD COLUMN ${columnName} ${columnType}`
+      `ALTER TABLE snippets ADD COLUMN ${column} ${definition}`
     );
 
-    console.log(`Added database column: ${columnName}`);
+    console.log(`Added database column: ${column}`);
   }
 }
 
-console.log("SmartSnip SQLite database connected successfully!");
+console.log("SmartSnip database initialized.");
 
 export default db;

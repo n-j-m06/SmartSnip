@@ -1,5 +1,4 @@
-
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useSnippets } from "../context/SnippetContext";
 
 import {
@@ -19,6 +18,10 @@ import {
   AlertCircle,
   FileText,
   Link2,
+  Sparkles,
+  Image as ImageIcon,
+  Clock,
+  User
 } from "lucide-react";
 
 const emptyForm = {
@@ -26,11 +29,16 @@ const emptyForm = {
   content: "",
   url: "",
   pageTitle: "",
+  domain: "",
   contextText: "",
-  category: "Technology",
+  category: "Other",
   tags: "",
-  favorite: false,
+  favorite: false
 };
+
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:5000/api";
 
 const categories = [
   "Technology",
@@ -39,7 +47,7 @@ const categories = [
   "Programming",
   "Science",
   "Business",
-  "Other",
+  "Other"
 ];
 
 function extractDomain(url) {
@@ -68,7 +76,7 @@ function formatDate(date) {
     : parsed.toLocaleDateString(undefined, {
         day: "numeric",
         month: "short",
-        year: "numeric",
+        year: "numeric"
       });
 }
 
@@ -79,23 +87,180 @@ export default function Snippets() {
     error,
     addSnippet,
     deleteSnippet,
-    updateSnippet,
+    updateSnippet
   } = useSnippets();
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
+
+  const [metadataLoading, setMetadataLoading] = useState(false);
+  const [metadataError, setMetadataError] = useState("");
+  const [metadataSuccess, setMetadataSuccess] = useState(false);
+  const [metadataDetails, setMetadataDetails] = useState(null);
 
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
   const [deletingId, setDeletingId] = useState(null);
   const [favoriteLoading, setFavoriteLoading] = useState(null);
 
-  const domain = extractDomain(form.url);
+  const domain = form.domain || extractDomain(form.url);
 
-  // Search and category filtering
+  // AUTOMATIC URL METADATA EXTRACTION
+  useEffect(() => {
+    if (
+      !showModal ||
+      editingId ||
+      !form.url.trim()
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    const timer = setTimeout(async () => {
+      let parsed;
+
+      try {
+        parsed = new URL(form.url.trim());
+
+        if (!["http:", "https:"].includes(parsed.protocol)) {
+          throw new Error("Only HTTP and HTTPS URLs are supported.");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setMetadataError(
+            err.message || "Please enter a valid webpage URL."
+          );
+          setMetadataSuccess(false);
+        }
+
+        return;
+      }
+
+      setMetadataLoading(true);
+      setMetadataError("");
+      setMetadataSuccess(false);
+      setMetadataDetails(null);
+
+      try {
+        const response = await fetch(`${API_URL}/metadata`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            url: parsed.href
+          }),
+          signal: controller.signal
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            result.error || "Metadata extraction failed."
+          );
+        }
+
+        if (cancelled) return;
+
+        const metadata = result.metadata || {};
+
+        const sourceNotes = [
+          metadata.author
+            ? `Author: ${metadata.author}`
+            : "",
+
+          metadata.publishedAt
+            ? `Published: ${metadata.publishedAt}`
+            : "",
+
+          metadata.readingTime
+            ? `Estimated reading time: ${metadata.readingTime} min`
+            : "",
+
+          metadata.description
+            ? `Description: ${metadata.description}`
+            : "",
+
+          metadata.extractedText
+            ? `Extracted webpage text: ${metadata.extractedText.slice(0, 2500)}`
+            : "",
+
+          metadata.image
+            ? `Preview image: ${metadata.image}`
+            : ""
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+
+        setForm((prev) => ({
+          ...prev,
+
+          title: prev.title.trim()
+            ? prev.title
+            : metadata.pageTitle || "",
+
+          content: prev.content.trim()
+            ? prev.content
+            : metadata.suggestedContent ||
+              metadata.description ||
+              "",
+
+          pageTitle:
+            metadata.pageTitle || prev.pageTitle,
+
+          domain:
+            metadata.domain || extractDomain(parsed.href),
+
+          contextText: prev.contextText.trim()
+            ? prev.contextText
+            : sourceNotes,
+
+          category:
+            prev.category === "Other" && metadata.category
+              ? metadata.category
+              : prev.category,
+
+          tags:
+            prev.tags.trim()
+              ? prev.tags
+              : Array.isArray(metadata.tags)
+                ? metadata.tags.join(", ")
+                : ""
+        }));
+
+        setMetadataDetails(metadata);
+        setMetadataSuccess(true);
+      } catch (err) {
+        if (
+          err.name !== "AbortError" &&
+          !cancelled
+        ) {
+          setMetadataError(
+            err.message || "Metadata extraction failed."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setMetadataLoading(false);
+        }
+      }
+    }, 900);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [form.url, showModal, editingId]);
+
+  // SEARCH AND CATEGORY FILTERING
   const filtered = useMemo(() => {
     return snippets.filter((item) => {
       const searchableText = [
@@ -106,7 +271,7 @@ export default function Snippets() {
         item.pageTitle,
         item.domain,
         item.contextText,
-        ...(item.tags || []),
+        ...(item.tags || [])
       ]
         .join(" ")
         .toLowerCase();
@@ -116,21 +281,27 @@ export default function Snippets() {
       );
 
       const matchesCategory =
-        filter === "All" || item.category === filter;
+        filter === "All" ||
+        item.category === filter;
 
       return matchesSearch && matchesCategory;
     });
   }, [snippets, search, filter]);
 
-  // Open add modal
+  // OPEN ADD MODAL
   const openAdd = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
+
     setActionError("");
+    setMetadataError("");
+    setMetadataSuccess(false);
+    setMetadataDetails(null);
+
     setShowModal(true);
   };
 
-  // Open edit modal
+  // OPEN EDIT MODAL
   const openEdit = (snippet) => {
     setEditingId(snippet.id);
 
@@ -139,50 +310,79 @@ export default function Snippets() {
       content: snippet.content || "",
       url: snippet.url || "",
       pageTitle: snippet.pageTitle || "",
+      domain: snippet.domain || "",
       contextText: snippet.contextText || "",
       category: snippet.category || "Other",
       tags: (snippet.tags || []).join(", "),
-      favorite: Boolean(snippet.favorite),
+      favorite: Boolean(snippet.favorite)
     });
 
     setActionError("");
+    setMetadataError("");
+    setMetadataSuccess(false);
+    setMetadataDetails(null);
+
     setShowModal(true);
   };
 
-  // Close modal
+  // CLOSE MODAL
   const closeModal = () => {
     if (saving) return;
 
     setShowModal(false);
     setEditingId(null);
     setForm({ ...emptyForm });
+
     setActionError("");
+    setMetadataError("");
+    setMetadataSuccess(false);
+    setMetadataDetails(null);
   };
 
-  // Handle form changes
+  // HANDLE FORM CHANGES
   const handleChange = (field, value) => {
-    setForm((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+    setForm((prev) => {
+      if (field === "url") {
+        return {
+          ...prev,
+          url: value,
+          pageTitle: "",
+          domain: "",
+          contextText: ""
+        };
+      }
+
+      return {
+        ...prev,
+        [field]: value
+      };
+    });
+
+    if (field === "url") {
+      setMetadataError("");
+      setMetadataSuccess(false);
+      setMetadataDetails(null);
+    }
   };
 
-  // Add or update snippet
+  // SAVE SNIPPET
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (saving) return;
+    if (saving || metadataLoading) return;
 
     setSaving(true);
     setActionError("");
 
     const preparedData = {
       ...form,
+
       tags: form.tags
         .split(",")
         .map((tag) => tag.trim())
         .filter(Boolean),
-      domain,
+
+      domain
     };
 
     try {
@@ -205,7 +405,7 @@ export default function Snippets() {
     }
   };
 
-  // Toggle favorite
+  // TOGGLE FAVORITE
   const toggleFavorite = async (item) => {
     if (favoriteLoading === item.id) return;
 
@@ -215,7 +415,7 @@ export default function Snippets() {
     try {
       await updateSnippet(item.id, {
         ...item,
-        favorite: !item.favorite,
+        favorite: !item.favorite
       });
     } catch (err) {
       setActionError(
@@ -227,7 +427,7 @@ export default function Snippets() {
     }
   };
 
-  // Delete snippet
+  // DELETE SNIPPET
   const handleDelete = async (id) => {
     if (
       deletingId ||
@@ -254,7 +454,7 @@ export default function Snippets() {
   return (
     <div className="p-6 md:p-10 max-w-7xl mx-auto">
 
-      {/* Header */}
+      {/* HEADER */}
       <div className="flex flex-wrap justify-between items-center gap-4 mb-9">
         <div>
           <p className="text-violet-400 text-sm mb-2">
@@ -280,7 +480,7 @@ export default function Snippets() {
         </button>
       </div>
 
-      {/* Backend error */}
+      {/* BACKEND ERROR */}
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-4 mb-5 flex items-center gap-3">
           <AlertCircle size={19} />
@@ -288,7 +488,7 @@ export default function Snippets() {
         </div>
       )}
 
-      {/* Action error */}
+      {/* ACTION ERROR */}
       {actionError && (
         <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-4 mb-5 flex items-center justify-between gap-3">
           <span className="text-sm">{actionError}</span>
@@ -299,7 +499,7 @@ export default function Snippets() {
         </div>
       )}
 
-      {/* Search and Filters */}
+      {/* SEARCH AND FILTERS */}
       <div className="bg-[#1B1730] border border-white/10 rounded-2xl p-4 mb-8">
         <div className="flex flex-col md:flex-row gap-4">
 
@@ -338,7 +538,7 @@ export default function Snippets() {
         </div>
       </div>
 
-      {/* Results information */}
+      {/* RESULTS INFORMATION */}
       <div className="flex justify-between items-center mb-5">
         <p className="text-gray-400 text-sm">
           {filtered.length} snippets found
@@ -349,20 +549,19 @@ export default function Snippets() {
         </span>
       </div>
 
-      {/* Loading state */}
+      {/* LOADING / EMPTY / SNIPPETS */}
       {loading ? (
         <div className="text-center py-20">
           <Loader2
             size={32}
             className="animate-spin text-violet-400 mx-auto mb-4"
           />
+
           <p className="text-gray-400">
             Loading your research library...
           </p>
         </div>
       ) : filtered.length === 0 ? (
-
-        /* Empty state */
         <div className="text-center border border-dashed border-white/20 rounded-2xl p-14">
           <Bookmark
             size={38}
@@ -390,10 +589,7 @@ export default function Snippets() {
             </button>
           )}
         </div>
-
       ) : (
-
-        /* Snippet Cards */
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
           {filtered.map((item) => {
             const itemDomain =
@@ -405,14 +601,12 @@ export default function Snippets() {
                 className="bg-[#1B1730] border border-white/10 rounded-2xl p-6 hover:border-violet-500/50 transition flex flex-col"
               >
 
-                {/* Card Header */}
                 <div className="flex justify-between items-start gap-3">
                   <span className="text-xs text-violet-300 bg-violet-500/10 px-3 py-1.5 rounded-full">
                     {item.category}
                   </span>
 
                   <div className="flex items-center gap-3">
-
                     <button
                       onClick={() => toggleFavorite(item)}
                       disabled={favoriteLoading === item.id}
@@ -456,27 +650,24 @@ export default function Snippets() {
                   </div>
                 </div>
 
-                {/* Title */}
                 <h3 className="text-lg font-bold mt-5">
                   {item.title}
                 </h3>
 
-                {/* Page title */}
                 {item.pageTitle && (
                   <div className="flex items-center gap-2 text-violet-300 text-xs mt-2">
                     <FileText size={14} />
+
                     <span className="line-clamp-1">
                       {item.pageTitle}
                     </span>
                   </div>
                 )}
 
-                {/* Content */}
                 <p className="text-gray-400 text-sm leading-relaxed mt-3 line-clamp-4 flex-1">
                   {item.content}
                 </p>
 
-                {/* Context */}
                 {item.contextText && (
                   <div className="mt-4 p-3 bg-[#100D20] rounded-xl border border-white/5">
                     <p className="text-xs text-violet-300 mb-1">
@@ -489,7 +680,6 @@ export default function Snippets() {
                   </div>
                 )}
 
-                {/* Research Tags */}
                 {(item.tags || []).length > 0 && (
                   <div className="flex flex-wrap gap-2 mt-4">
                     {item.tags.map((tag, index) => (
@@ -504,9 +694,7 @@ export default function Snippets() {
                   </div>
                 )}
 
-                {/* Footer */}
                 <div className="border-t border-white/10 mt-6 pt-4 space-y-3">
-
                   <div className="flex items-center gap-2 text-gray-500 text-xs">
                     <CalendarDays size={14} />
                     {formatDate(item.createdAt)}
@@ -546,16 +734,14 @@ export default function Snippets() {
         </div>
       )}
 
-      {/* Add / Edit Modal */}
+      {/* ADD / EDIT MODAL */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-
           <form
             onSubmit={handleSubmit}
             className="bg-[#1B1730] border border-white/10 rounded-2xl p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto"
           >
 
-            {/* Modal Header */}
             <div className="flex justify-between items-center mb-6">
               <div>
                 <h2 className="text-xl font-bold">
@@ -565,7 +751,7 @@ export default function Snippets() {
                 </h2>
 
                 <p className="text-gray-400 text-sm mt-1">
-                  Preserve the information and its source.
+                  Paste a URL and let SmartSnip fill in the details.
                 </p>
               </div>
 
@@ -579,7 +765,52 @@ export default function Snippets() {
               </button>
             </div>
 
-            {/* Title */}
+            {/* SOURCE URL */}
+            <label className="text-sm text-gray-300">
+              Source URL
+            </label>
+
+            <input
+              type="url"
+              value={form.url}
+              onChange={(e) =>
+                handleChange("url", e.target.value)
+              }
+              placeholder="https://example.com/article"
+              className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 outline-none focus:border-violet-500"
+            />
+
+            {metadataLoading && (
+              <div className="flex items-center gap-2 text-violet-300 text-xs mt-3">
+                <Loader2 size={14} className="animate-spin" />
+                SmartSnip is extracting webpage information...
+              </div>
+            )}
+
+            {metadataSuccess && (
+              <div className="flex items-center gap-2 text-emerald-400 text-xs mt-3">
+                <Sparkles size={14} />
+                Webpage information extracted successfully!
+              </div>
+            )}
+
+            {metadataError && (
+              <div className="flex items-start gap-2 text-red-300 bg-red-500/10 border border-red-500/20 rounded-xl p-3 text-xs mt-3">
+                <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                <span>{metadataError}</span>
+              </div>
+            )}
+
+            {domain && (
+              <div className="flex items-center gap-2 text-emerald-400 text-xs mt-3 mb-5">
+                <Globe size={14} />
+                Detected source: {domain}
+              </div>
+            )}
+
+            {!domain && <div className="mb-5" />}
+
+            {/* TITLE */}
             <label className="text-sm text-gray-300">
               Snippet Title
             </label>
@@ -595,7 +826,7 @@ export default function Snippets() {
               className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 mb-5 outline-none focus:border-violet-500"
             />
 
-            {/* Content */}
+            {/* CONTENT */}
             <label className="text-sm text-gray-300">
               Content
             </label>
@@ -612,32 +843,7 @@ export default function Snippets() {
               className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 mb-5 outline-none focus:border-violet-500 resize-y"
             />
 
-            {/* Source URL */}
-            <label className="text-sm text-gray-300">
-              Source URL
-            </label>
-
-            <input
-              type="url"
-              value={form.url}
-              onChange={(e) =>
-                handleChange("url", e.target.value)
-              }
-              placeholder="https://example.com/article"
-              className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 outline-none focus:border-violet-500"
-            />
-
-            {/* Automatic Domain */}
-            {domain && (
-              <div className="flex items-center gap-2 text-emerald-400 text-xs mt-3 mb-5">
-                <Globe size={14} />
-                Detected source: {domain}
-              </div>
-            )}
-
-            {!domain && <div className="mb-5" />}
-
-            {/* Page Title */}
+            {/* ORIGINAL PAGE TITLE */}
             <label className="text-sm text-gray-300">
               Original Webpage Title
             </label>
@@ -648,11 +854,71 @@ export default function Snippets() {
               onChange={(e) =>
                 handleChange("pageTitle", e.target.value)
               }
-              placeholder="Enter the original webpage title"
+              placeholder="Original webpage title"
               className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 mb-5 outline-none focus:border-violet-500"
             />
 
-            {/* Research Context */}
+            {/* METADATA PREVIEW */}
+            {metadataDetails && (
+              <div className="bg-[#100D20] border border-violet-500/20 rounded-xl p-4 mb-5 space-y-3">
+                <p className="text-violet-300 text-xs font-semibold flex items-center gap-2">
+                  <Sparkles size={14} />
+                  EXTRACTED WEBPAGE DETAILS
+                </p>
+
+                {metadataDetails.author && (
+                  <div className="flex gap-2 text-xs text-gray-300">
+                    <User size={14} className="text-violet-400 shrink-0" />
+                    Author: {metadataDetails.author}
+                  </div>
+                )}
+
+                {metadataDetails.publishedAt && (
+                  <div className="flex gap-2 text-xs text-gray-300">
+                    <CalendarDays size={14} className="text-violet-400 shrink-0" />
+                    Published: {metadataDetails.publishedAt}
+                  </div>
+                )}
+
+                {metadataDetails.readingTime > 0 && (
+                  <div className="flex gap-2 text-xs text-gray-300">
+                    <Clock size={14} className="text-violet-400 shrink-0" />
+                    Reading time: {metadataDetails.readingTime} min
+                  </div>
+                )}
+
+                {metadataDetails.image && (
+                  <div className="space-y-2">
+                    <div className="flex gap-2 text-xs text-gray-300">
+                      <ImageIcon size={14} className="text-violet-400" />
+                      Preview image
+                    </div>
+
+                    <img
+                      src={metadataDetails.image}
+                      alt="Webpage preview"
+                      referrerPolicy="no-referrer"
+                      className="w-full max-h-40 object-cover rounded-lg"
+                    />
+                  </div>
+                )}
+
+                {metadataDetails.keywords?.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {metadataDetails.keywords.map((keyword, index) => (
+                      <span
+                        key={`${keyword}-${index}`}
+                        className="text-xs bg-violet-500/10 text-violet-300 rounded-lg px-2 py-1"
+                      >
+                        {keyword}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* RESEARCH CONTEXT */}
             <label className="text-sm text-gray-300">
               Research Context
             </label>
@@ -668,7 +934,7 @@ export default function Snippets() {
               className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 mb-5 outline-none focus:border-violet-500 resize-y"
             />
 
-            {/* Category */}
+            {/* CATEGORY */}
             <label className="text-sm text-gray-300">
               Category
             </label>
@@ -691,7 +957,7 @@ export default function Snippets() {
               ))}
             </select>
 
-            {/* Research Tags */}
+            {/* TAGS */}
             <label className="text-sm text-gray-300">
               Research Tags
             </label>
@@ -709,7 +975,7 @@ export default function Snippets() {
               Separate multiple tags with commas.
             </p>
 
-            {/* Favorite */}
+            {/* FAVORITE */}
             <label className="flex items-center gap-3 text-sm text-gray-300 mb-6 cursor-pointer">
               <input
                 type="checkbox"
@@ -725,17 +991,16 @@ export default function Snippets() {
               Mark as favorite
             </label>
 
-            {/* Form error */}
             {actionError && (
               <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-3 mb-4 text-sm">
                 {actionError}
               </div>
             )}
 
-            {/* Submit */}
+            {/* SAVE */}
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || metadataLoading}
               className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-60 rounded-xl py-3 font-semibold transition flex items-center justify-center gap-2"
             >
               {saving && (
