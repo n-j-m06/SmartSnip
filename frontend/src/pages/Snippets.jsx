@@ -17,12 +17,16 @@ import {
   Filter,
   Loader2,
   AlertCircle,
+  FileText,
+  Link2,
 } from "lucide-react";
 
 const emptyForm = {
   title: "",
   content: "",
   url: "",
+  pageTitle: "",
+  contextText: "",
   category: "Technology",
   tags: "",
   favorite: false,
@@ -37,6 +41,36 @@ const categories = [
   "Business",
   "Other",
 ];
+
+function extractDomain(url) {
+  if (!url) return "";
+
+  try {
+    const parsed = new URL(url);
+
+    if (!["http:", "https:"].includes(parsed.protocol)) {
+      return "";
+    }
+
+    return parsed.hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+function formatDate(date) {
+  if (!date) return "Date unavailable";
+
+  const parsed = new Date(date);
+
+  return Number.isNaN(parsed.getTime())
+    ? "Date unavailable"
+    : parsed.toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+}
 
 export default function Snippets() {
   const {
@@ -59,19 +93,27 @@ export default function Snippets() {
   const [deletingId, setDeletingId] = useState(null);
   const [favoriteLoading, setFavoriteLoading] = useState(null);
 
+  const domain = extractDomain(form.url);
+
   // Search and category filtering
   const filtered = useMemo(() => {
     return snippets.filter((item) => {
-      const matchesSearch = [
+      const searchableText = [
         item.title,
         item.content,
         item.category,
         item.url,
+        item.pageTitle,
+        item.domain,
+        item.contextText,
         ...(item.tags || []),
       ]
         .join(" ")
-        .toLowerCase()
-        .includes(search.toLowerCase());
+        .toLowerCase();
+
+      const matchesSearch = searchableText.includes(
+        search.toLowerCase()
+      );
 
       const matchesCategory =
         filter === "All" || item.category === filter;
@@ -83,7 +125,7 @@ export default function Snippets() {
   // Open add modal
   const openAdd = () => {
     setEditingId(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm });
     setActionError("");
     setShowModal(true);
   };
@@ -93,9 +135,11 @@ export default function Snippets() {
     setEditingId(snippet.id);
 
     setForm({
-      title: snippet.title,
-      content: snippet.content,
+      title: snippet.title || "",
+      content: snippet.content || "",
       url: snippet.url || "",
+      pageTitle: snippet.pageTitle || "",
+      contextText: snippet.contextText || "",
       category: snippet.category || "Other",
       tags: (snippet.tags || []).join(", "),
       favorite: Boolean(snippet.favorite),
@@ -105,9 +149,29 @@ export default function Snippets() {
     setShowModal(true);
   };
 
+  // Close modal
+  const closeModal = () => {
+    if (saving) return;
+
+    setShowModal(false);
+    setEditingId(null);
+    setForm({ ...emptyForm });
+    setActionError("");
+  };
+
+  // Handle form changes
+  const handleChange = (field, value) => {
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+  };
+
   // Add or update snippet
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (saving) return;
 
     setSaving(true);
     setActionError("");
@@ -118,6 +182,7 @@ export default function Snippets() {
         .split(",")
         .map((tag) => tag.trim())
         .filter(Boolean),
+      domain,
     };
 
     try {
@@ -129,12 +194,11 @@ export default function Snippets() {
 
       setShowModal(false);
       setEditingId(null);
-      setForm(emptyForm);
+      setForm({ ...emptyForm });
     } catch (err) {
       setActionError(
         err.response?.data?.error ||
-          err.message ||
-          "Could not save your snippet. Please try again."
+          "Unable to save snippet. Please try again."
       );
     } finally {
       setSaving(false);
@@ -143,16 +207,20 @@ export default function Snippets() {
 
   // Toggle favorite
   const toggleFavorite = async (item) => {
+    if (favoriteLoading === item.id) return;
+
     setFavoriteLoading(item.id);
+    setActionError("");
 
     try {
       await updateSnippet(item.id, {
+        ...item,
         favorite: !item.favorite,
       });
     } catch (err) {
-      alert(
+      setActionError(
         err.response?.data?.error ||
-          "Could not update favorite status."
+          "Unable to update favorite status."
       );
     } finally {
       setFavoriteLoading(null);
@@ -162,21 +230,21 @@ export default function Snippets() {
   // Delete snippet
   const handleDelete = async (id) => {
     if (
-      !window.confirm(
-        "Are you sure you want to delete this snippet?"
-      )
+      deletingId ||
+      !window.confirm("Are you sure you want to delete this snippet?")
     ) {
       return;
     }
 
     setDeletingId(id);
+    setActionError("");
 
     try {
       await deleteSnippet(id);
     } catch (err) {
-      alert(
+      setActionError(
         err.response?.data?.error ||
-          "Failed to delete snippet."
+          "Unable to delete snippet."
       );
     } finally {
       setDeletingId(null);
@@ -187,7 +255,6 @@ export default function Snippets() {
     <div className="p-6 md:p-10 max-w-7xl mx-auto">
 
       {/* Header */}
-
       <div className="flex flex-wrap justify-between items-center gap-4 mb-9">
         <div>
           <p className="text-violet-400 text-sm mb-2">
@@ -213,17 +280,26 @@ export default function Snippets() {
         </button>
       </div>
 
-      {/* Backend Error */}
-
+      {/* Backend error */}
       {error && (
-        <div className="flex items-center gap-3 bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-4 mb-6">
-          <AlertCircle size={20} />
-          <p className="text-sm">{error}</p>
+        <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-4 mb-5 flex items-center gap-3">
+          <AlertCircle size={19} />
+          <span className="text-sm">{error}</span>
+        </div>
+      )}
+
+      {/* Action error */}
+      {actionError && (
+        <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-4 mb-5 flex items-center justify-between gap-3">
+          <span className="text-sm">{actionError}</span>
+
+          <button onClick={() => setActionError("")}>
+            <X size={17} />
+          </button>
         </div>
       )}
 
       {/* Search and Filters */}
-
       <div className="bg-[#1B1730] border border-white/10 rounded-2xl p-4 mb-8">
         <div className="flex flex-col md:flex-row gap-4">
 
@@ -262,8 +338,7 @@ export default function Snippets() {
         </div>
       </div>
 
-      {/* Results Information */}
-
+      {/* Results information */}
       <div className="flex justify-between items-center mb-5">
         <p className="text-gray-400 text-sm">
           {filtered.length} snippets found
@@ -274,25 +349,20 @@ export default function Snippets() {
         </span>
       </div>
 
-      {/* Loading State */}
-
+      {/* Loading state */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-24">
+        <div className="text-center py-20">
           <Loader2
-            size={38}
-            className="text-violet-400 animate-spin mb-4"
+            size={32}
+            className="animate-spin text-violet-400 mx-auto mb-4"
           />
-          <p className="text-gray-300 font-medium">
+          <p className="text-gray-400">
             Loading your research library...
-          </p>
-          <p className="text-gray-500 text-sm mt-2">
-            Fetching your snippets from SmartSnip server.
           </p>
         </div>
       ) : filtered.length === 0 ? (
 
-        /* Empty State */
-
+        /* Empty state */
         <div className="text-center border border-dashed border-white/20 rounded-2xl p-14">
           <Bookmark
             size={38}
@@ -324,38 +394,35 @@ export default function Snippets() {
       ) : (
 
         /* Snippet Cards */
-
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {filtered.map((item) => (
-            <article
-              key={item.id}
-              className="bg-[#1B1730] border border-white/10 rounded-2xl p-6 hover:border-violet-500/50 transition flex flex-col"
-            >
+          {filtered.map((item) => {
+            const itemDomain =
+              item.domain || extractDomain(item.url);
 
-              {/* Card Header */}
+            return (
+              <article
+                key={item.id}
+                className="bg-[#1B1730] border border-white/10 rounded-2xl p-6 hover:border-violet-500/50 transition flex flex-col"
+              >
 
-              <div className="flex justify-between items-start gap-3">
-                <span className="text-xs text-violet-300 bg-violet-500/10 px-3 py-1.5 rounded-full">
-                  {item.category}
-                </span>
+                {/* Card Header */}
+                <div className="flex justify-between items-start gap-3">
+                  <span className="text-xs text-violet-300 bg-violet-500/10 px-3 py-1.5 rounded-full">
+                    {item.category}
+                  </span>
 
-                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3">
 
-                  {/* Favorite */}
-
-                  <button
-                    onClick={() => toggleFavorite(item)}
-                    disabled={favoriteLoading === item.id}
-                    title="Toggle favorite"
-                    className={
-                      item.favorite
-                        ? "text-yellow-400 disabled:opacity-50"
-                        : "text-gray-400 hover:text-yellow-400 disabled:opacity-50"
-                    }
-                  >
-                    {favoriteLoading === item.id ? (
-                      <Loader2 size={18} className="animate-spin" />
-                    ) : (
+                    <button
+                      onClick={() => toggleFavorite(item)}
+                      disabled={favoriteLoading === item.id}
+                      title="Toggle favorite"
+                      className={
+                        item.favorite
+                          ? "text-yellow-400"
+                          : "text-gray-400 hover:text-yellow-400"
+                      }
+                    >
                       <Star
                         size={18}
                         fill={
@@ -364,104 +431,122 @@ export default function Snippets() {
                             : "none"
                         }
                       />
-                    )}
-                  </button>
+                    </button>
 
-                  {/* Edit */}
-
-                  <button
-                    onClick={() => openEdit(item)}
-                    title="Edit snippet"
-                    className="text-gray-400 hover:text-violet-400 transition"
-                  >
-                    <Edit3 size={17} />
-                  </button>
-
-                  {/* Delete */}
-
-                  <button
-                    onClick={() => handleDelete(item.id)}
-                    disabled={deletingId === item.id}
-                    title="Delete snippet"
-                    className="text-gray-400 hover:text-red-400 transition disabled:opacity-50"
-                  >
-                    {deletingId === item.id ? (
-                      <Loader2 size={17} className="animate-spin" />
-                    ) : (
-                      <Trash2 size={17} />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Title */}
-
-              <h3 className="text-lg font-bold mt-5">
-                {item.title}
-              </h3>
-
-              {/* Content */}
-
-              <p className="text-gray-400 text-sm leading-relaxed mt-3 line-clamp-4 flex-1">
-                {item.content}
-              </p>
-
-              {/* Research Tags */}
-
-              {(item.tags || []).length > 0 && (
-                <div className="flex flex-wrap gap-2 mt-4">
-                  {item.tags.map((tag, index) => (
-                    <span
-                      key={`${tag}-${index}`}
-                      className="text-xs bg-blue-500/10 text-blue-300 px-2 py-1 rounded-lg flex items-center gap-1"
+                    <button
+                      onClick={() => openEdit(item)}
+                      title="Edit snippet"
+                      className="text-gray-400 hover:text-violet-400 transition"
                     >
-                      <Tag size={11} />
-                      #{tag}
-                    </span>
-                  ))}
+                      <Edit3 size={17} />
+                    </button>
+
+                    <button
+                      onClick={() => handleDelete(item.id)}
+                      disabled={deletingId === item.id}
+                      title="Delete snippet"
+                      className="text-gray-400 hover:text-red-400 transition"
+                    >
+                      {deletingId === item.id ? (
+                        <Loader2 size={17} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={17} />
+                      )}
+                    </button>
+                  </div>
                 </div>
-              )}
 
-              {/* Footer */}
+                {/* Title */}
+                <h3 className="text-lg font-bold mt-5">
+                  {item.title}
+                </h3>
 
-              <div className="border-t border-white/10 mt-6 pt-4 space-y-3">
-
-                <div className="flex items-center gap-2 text-gray-500 text-xs">
-                  <CalendarDays size={14} />
-
-                  {item.createdAt
-                    ? new Date(item.createdAt).toLocaleDateString()
-                    : "Date unavailable"}
-                </div>
-
-                {item.url ? (
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-violet-400 text-xs hover:text-violet-300"
-                  >
-                    <Globe size={14} />
-
-                    <span className="truncate">
-                      {item.url}
+                {/* Page title */}
+                {item.pageTitle && (
+                  <div className="flex items-center gap-2 text-violet-300 text-xs mt-2">
+                    <FileText size={14} />
+                    <span className="line-clamp-1">
+                      {item.pageTitle}
                     </span>
-
-                    <ExternalLink size={13} />
-                  </a>
-                ) : (
-                  <p className="text-gray-600 text-xs">
-                    No source URL attached
-                  </p>
+                  </div>
                 )}
-              </div>
-            </article>
-          ))}
+
+                {/* Content */}
+                <p className="text-gray-400 text-sm leading-relaxed mt-3 line-clamp-4 flex-1">
+                  {item.content}
+                </p>
+
+                {/* Context */}
+                {item.contextText && (
+                  <div className="mt-4 p-3 bg-[#100D20] rounded-xl border border-white/5">
+                    <p className="text-xs text-violet-300 mb-1">
+                      RESEARCH CONTEXT
+                    </p>
+
+                    <p className="text-xs text-gray-400 line-clamp-3">
+                      {item.contextText}
+                    </p>
+                  </div>
+                )}
+
+                {/* Research Tags */}
+                {(item.tags || []).length > 0 && (
+                  <div className="flex flex-wrap gap-2 mt-4">
+                    {item.tags.map((tag, index) => (
+                      <span
+                        key={`${tag}-${index}`}
+                        className="text-xs bg-blue-500/10 text-blue-300 px-2 py-1 rounded-lg flex items-center gap-1"
+                      >
+                        <Tag size={11} />
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Footer */}
+                <div className="border-t border-white/10 mt-6 pt-4 space-y-3">
+
+                  <div className="flex items-center gap-2 text-gray-500 text-xs">
+                    <CalendarDays size={14} />
+                    {formatDate(item.createdAt)}
+                  </div>
+
+                  {itemDomain && (
+                    <div className="flex items-center gap-2 text-emerald-400 text-xs">
+                      <Globe size={14} />
+                      <span>{itemDomain}</span>
+                    </div>
+                  )}
+
+                  {item.url ? (
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2 text-violet-400 text-xs hover:text-violet-300"
+                    >
+                      <Link2 size={14} />
+
+                      <span className="truncate">
+                        Original source
+                      </span>
+
+                      <ExternalLink size={13} />
+                    </a>
+                  ) : (
+                    <p className="text-gray-600 text-xs">
+                      No source URL attached
+                    </p>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
       {/* Add / Edit Modal */}
-
       {showModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
 
@@ -471,7 +556,6 @@ export default function Snippets() {
           >
 
             {/* Modal Header */}
-
             <div className="flex justify-between items-center mb-6">
               <div>
                 <h2 className="text-xl font-bold">
@@ -487,16 +571,15 @@ export default function Snippets() {
 
               <button
                 type="button"
-                onClick={() => setShowModal(false)}
+                onClick={closeModal}
                 disabled={saving}
-                className="text-gray-400 hover:text-white disabled:opacity-50"
+                className="text-gray-400 hover:text-white"
               >
                 <X size={21} />
               </button>
             </div>
 
             {/* Title */}
-
             <label className="text-sm text-gray-300">
               Snippet Title
             </label>
@@ -506,17 +589,13 @@ export default function Snippets() {
               maxLength={120}
               value={form.title}
               onChange={(e) =>
-                setForm({
-                  ...form,
-                  title: e.target.value,
-                })
+                handleChange("title", e.target.value)
               }
               placeholder="Give your snippet a title"
               className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 mb-5 outline-none focus:border-violet-500"
             />
 
             {/* Content */}
-
             <label className="text-sm text-gray-300">
               Content
             </label>
@@ -527,17 +606,13 @@ export default function Snippets() {
               rows={5}
               value={form.content}
               onChange={(e) =>
-                setForm({
-                  ...form,
-                  content: e.target.value,
-                })
+                handleChange("content", e.target.value)
               }
               placeholder="Paste your research or important information..."
               className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 mb-5 outline-none focus:border-violet-500 resize-y"
             />
 
             {/* Source URL */}
-
             <label className="text-sm text-gray-300">
               Source URL
             </label>
@@ -546,17 +621,54 @@ export default function Snippets() {
               type="url"
               value={form.url}
               onChange={(e) =>
-                setForm({
-                  ...form,
-                  url: e.target.value,
-                })
+                handleChange("url", e.target.value)
               }
               placeholder="https://example.com/article"
+              className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 outline-none focus:border-violet-500"
+            />
+
+            {/* Automatic Domain */}
+            {domain && (
+              <div className="flex items-center gap-2 text-emerald-400 text-xs mt-3 mb-5">
+                <Globe size={14} />
+                Detected source: {domain}
+              </div>
+            )}
+
+            {!domain && <div className="mb-5" />}
+
+            {/* Page Title */}
+            <label className="text-sm text-gray-300">
+              Original Webpage Title
+            </label>
+
+            <input
+              maxLength={300}
+              value={form.pageTitle}
+              onChange={(e) =>
+                handleChange("pageTitle", e.target.value)
+              }
+              placeholder="Enter the original webpage title"
               className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 mb-5 outline-none focus:border-violet-500"
             />
 
-            {/* Category */}
+            {/* Research Context */}
+            <label className="text-sm text-gray-300">
+              Research Context
+            </label>
 
+            <textarea
+              maxLength={5000}
+              rows={3}
+              value={form.contextText}
+              onChange={(e) =>
+                handleChange("contextText", e.target.value)
+              }
+              placeholder="Why did you save this? Add surrounding context or your own notes..."
+              className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 mb-5 outline-none focus:border-violet-500 resize-y"
+            />
+
+            {/* Category */}
             <label className="text-sm text-gray-300">
               Category
             </label>
@@ -564,10 +676,7 @@ export default function Snippets() {
             <select
               value={form.category}
               onChange={(e) =>
-                setForm({
-                  ...form,
-                  category: e.target.value,
-                })
+                handleChange("category", e.target.value)
               }
               className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 mb-5 outline-none"
             >
@@ -583,7 +692,6 @@ export default function Snippets() {
             </select>
 
             {/* Research Tags */}
-
             <label className="text-sm text-gray-300">
               Research Tags
             </label>
@@ -591,10 +699,7 @@ export default function Snippets() {
             <input
               value={form.tags}
               onChange={(e) =>
-                setForm({
-                  ...form,
-                  tags: e.target.value,
-                })
+                handleChange("tags", e.target.value)
               }
               placeholder="AI, Machine Learning, Research"
               className="w-full bg-[#100D20] border border-white/10 rounded-xl p-3 mt-2 outline-none focus:border-violet-500"
@@ -604,17 +709,13 @@ export default function Snippets() {
               Separate multiple tags with commas.
             </p>
 
-            {/* Favorite option */}
-
+            {/* Favorite */}
             <label className="flex items-center gap-3 text-sm text-gray-300 mb-6 cursor-pointer">
               <input
                 type="checkbox"
                 checked={form.favorite}
                 onChange={(e) =>
-                  setForm({
-                    ...form,
-                    favorite: e.target.checked,
-                  })
+                  handleChange("favorite", e.target.checked)
                 }
                 className="accent-violet-500 w-4 h-4"
               />
@@ -624,38 +725,32 @@ export default function Snippets() {
               Mark as favorite
             </label>
 
-            {/* Action Error */}
-
+            {/* Form error */}
             {actionError && (
-              <div className="flex items-center gap-2 text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-xl p-3 mb-4">
-                <AlertCircle size={17} />
+              <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-3 mb-4 text-sm">
                 {actionError}
               </div>
             )}
 
             {/* Submit */}
-
             <button
               type="submit"
               disabled={saving}
-              className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-50 rounded-xl py-3 font-semibold transition flex items-center justify-center gap-2"
+              className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-60 rounded-xl py-3 font-semibold transition flex items-center justify-center gap-2"
             >
-              {saving ? (
-                <>
-                  <Loader2 size={18} className="animate-spin" />
-                  Saving...
-                </>
-              ) : editingId ? (
-                "Save Changes"
-              ) : (
-                "Save Snippet"
+              {saving && (
+                <Loader2 size={17} className="animate-spin" />
               )}
-            </button>
 
+              {saving
+                ? "Saving..."
+                : editingId
+                  ? "Save Changes"
+                  : "Save Snippet"}
+            </button>
           </form>
         </div>
       )}
-
     </div>
   );
 }

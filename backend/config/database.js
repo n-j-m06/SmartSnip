@@ -3,19 +3,17 @@ import Database from "better-sqlite3";
 import path from "path";
 import { fileURLToPath } from "url";
 
-// Get the current directory
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Create or connect to SQLite database
+// Connect to SQLite
 const db = new Database(
   path.join(__dirname, "smartsnip.db")
 );
 
-// Enable SQLite WAL mode
 db.pragma("journal_mode = WAL");
 
-// Create snippets table
+// Create the snippets table if it doesn't exist
 db.exec(`
   CREATE TABLE IF NOT EXISTS snippets (
     id TEXT PRIMARY KEY,
@@ -30,7 +28,28 @@ db.exec(`
   );
 `);
 
+// Safely add new columns to existing databases
+const existingColumns = db
+  .prepare("PRAGMA table_info(snippets)")
+  .all()
+  .map((column) => column.name);
+
+const newColumns = [
+  ["pageTitle", "TEXT"],
+  ["domain", "TEXT"],
+  ["contextText", "TEXT"]
+];
+
+for (const [columnName, columnType] of newColumns) {
+  if (!existingColumns.includes(columnName)) {
+    db.exec(
+      `ALTER TABLE snippets ADD COLUMN ${columnName} ${columnType}`
+    );
+
+    console.log(`Added database column: ${columnName}`);
+  }
+}
+
 console.log("SmartSnip SQLite database connected successfully!");
 
-// IMPORTANT: Export db as default
 export default db;

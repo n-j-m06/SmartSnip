@@ -18,16 +18,30 @@ export function SnippetProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Fetch snippets from SQLite through Express
+  // Normalize snippet data
+  const normalizeSnippet = (snippet) => ({
+    ...snippet,
+    url: snippet.url || "",
+    category: snippet.category || "Other",
+    tags: Array.isArray(snippet.tags) ? snippet.tags : [],
+    favorite: Boolean(snippet.favorite),
+    pageTitle: snippet.pageTitle || "",
+    domain: snippet.domain || "",
+    contextText: snippet.contextText || "",
+  });
+
+  // Fetch snippets from backend
   const fetchSnippets = useCallback(async () => {
     try {
       setError("");
 
       const response = await api.get("/snippets");
 
-      setSnippets(response.data);
+      const normalized = response.data.map(normalizeSnippet);
 
-      return response.data;
+      setSnippets(normalized);
+
+      return normalized;
     } catch (err) {
       const message =
         err.response?.data?.error ||
@@ -38,15 +52,15 @@ export function SnippetProvider({ children }) {
     }
   }, []);
 
-  // Load database records and migrate existing browser data
+  // Initial loading and legacy data migration
   useEffect(() => {
     let active = true;
 
     const initialize = async () => {
       try {
-        const response = await api.get("/snippets");
+        setError("");
 
-        if (!active) return;
+        const response = await api.get("/snippets");
 
         let serverSnippets = response.data;
 
@@ -54,32 +68,34 @@ export function SnippetProvider({ children }) {
           localStorage.getItem("smartsnip_data") || "[]"
         );
 
-        // Migrate old LocalStorage snippets only if
-        // the backend database is empty.
         if (
           serverSnippets.length === 0 &&
           Array.isArray(legacyData) &&
           legacyData.length > 0
         ) {
           for (const item of legacyData) {
-            const migrated = await api.post("/snippets", {
+            await api.post("/snippets", {
               title: item.title,
               content: item.content,
               url: item.url || "",
               category: item.category || "Other",
               tags: Array.isArray(item.tags) ? item.tags : [],
               favorite: Boolean(item.favorite),
+              pageTitle: item.pageTitle || "",
+              domain: item.domain || "",
+              contextText: item.contextText || "",
             });
           }
 
           localStorage.removeItem("smartsnip_data");
 
           const updated = await api.get("/snippets");
+
           serverSnippets = updated.data;
         }
 
         if (active) {
-          setSnippets(serverSnippets);
+          setSnippets(serverSnippets.map(normalizeSnippet));
           setError("");
         }
       } catch (err) {
@@ -90,7 +106,9 @@ export function SnippetProvider({ children }) {
           );
         }
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 
@@ -106,18 +124,50 @@ export function SnippetProvider({ children }) {
     try {
       setError("");
 
-      const response = await api.post("/snippets", snippet);
+      const payload = normalizeSnippet(snippet);
 
-      setSnippets((prev) => [
-        response.data,
-        ...prev,
-      ]);
+      const response = await api.post("/snippets", payload);
 
-      return response.data;
+      const savedSnippet = normalizeSnippet(response.data);
+
+      setSnippets((prev) => [savedSnippet, ...prev]);
+
+      return savedSnippet;
     } catch (err) {
       setError(
         err.response?.data?.error || "Failed to save snippet."
       );
+
+      throw err;
+    }
+  };
+
+  // Update snippet
+  const updateSnippet = async (id, updatedData) => {
+    try {
+      setError("");
+
+      const payload = normalizeSnippet(updatedData);
+
+      const response = await api.put(
+        `/snippets/${id}`,
+        payload
+      );
+
+      const updatedSnippet = normalizeSnippet(response.data);
+
+      setSnippets((prev) =>
+        prev.map((item) =>
+          item.id === id ? updatedSnippet : item
+        )
+      );
+
+      return updatedSnippet;
+    } catch (err) {
+      setError(
+        err.response?.data?.error || "Failed to update snippet."
+      );
+
       throw err;
     }
   };
@@ -136,31 +186,7 @@ export function SnippetProvider({ children }) {
       setError(
         err.response?.data?.error || "Failed to delete snippet."
       );
-      throw err;
-    }
-  };
 
-  // Update snippet
-  const updateSnippet = async (id, updatedData) => {
-    try {
-      setError("");
-
-      const response = await api.put(
-        `/snippets/${id}`,
-        updatedData
-      );
-
-      setSnippets((prev) =>
-        prev.map((item) =>
-          item.id === id ? response.data : item
-        )
-      );
-
-      return response.data;
-    } catch (err) {
-      setError(
-        err.response?.data?.error || "Failed to update snippet."
-      );
       throw err;
     }
   };
@@ -172,8 +198,8 @@ export function SnippetProvider({ children }) {
         loading,
         error,
         addSnippet,
-        deleteSnippet,
         updateSnippet,
+        deleteSnippet,
         fetchSnippets,
       }}
     >
