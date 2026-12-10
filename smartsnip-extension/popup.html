@@ -8,9 +8,11 @@
   <title>SmartSnip</title>
   <link rel="stylesheet" href="popup.css">
 </head>
+
 <body>
   <div class="app">
 
+    <!-- HEADER -->
     <header class="header">
       <div class="brand">
         <div class="brand-icon">S</div>
@@ -22,13 +24,72 @@
       <span class="status-dot"></span>
     </header>
 
-    <main>
+    <!-- LOGIN VIEW -->
+    <section id="loginView" class="auth-view hidden">
+      <div class="auth-heading">
+        <h2>Welcome to SmartSnip</h2>
+        <p>Sign in to connect your research workspace.</p>
+      </div>
+
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginName">NAME</label>
+          <input
+            id="loginName"
+            type="text"
+            placeholder="Enter your SmartSnip name"
+            minlength="3"
+            maxlength="50"
+            autocomplete="username"
+            required
+          >
+        </div>
+
+        <div class="field">
+          <label for="loginPassword">PASSWORD</label>
+          <input
+            id="loginPassword"
+            type="password"
+            placeholder="Enter your password"
+            minlength="8"
+            maxlength="72"
+            autocomplete="current-password"
+            required
+          >
+        </div>
+
+        <div id="loginMessage" class="message hidden"></div>
+
+        <button id="loginButton" class="save-button" type="submit">
+          Sign In to SmartSnip
+        </button>
+      </form>
+
+      <p class="auth-footer">
+        Use the same account you use on the SmartSnip website.
+      </p>
+    </section>
+
+    <!-- CAPTURE VIEW -->
+    <main id="captureView" class="hidden">
+
+      <div class="account-bar">
+        <span>
+          Signed in as <strong id="accountName"></strong>
+        </span>
+        <button id="logoutButton" class="text-button" type="button">
+          Log out
+        </button>
+      </div>
+
       <div class="page-label">CURRENT WEBPAGE</div>
 
       <div class="page-card">
         <div class="page-icon">↗</div>
         <div class="page-info">
-          <div id="pageTitle" class="page-title">Loading webpage...</div>
+          <div id="pageTitle" class="page-title">
+            Loading webpage...
+          </div>
           <div id="pageDomain" class="page-domain"></div>
         </div>
       </div>
@@ -50,6 +111,7 @@
           rows="6"
           placeholder="Webpage content will appear here..."
         ></textarea>
+
         <div class="field-hint">
           <span id="characterCount">0 characters</span>
           <span>Maximum 5,000 characters</span>
@@ -85,6 +147,7 @@
           <option value="Sports">Sports</option>
           <option value="Other" selected>Other</option>
         </select>
+
         <div id="confidence" class="confidence"></div>
       </div>
 
@@ -93,6 +156,7 @@
           <label for="tags">RESEARCH TAGS</label>
           <span class="small-label">Comma separated</span>
         </div>
+
         <input
           id="tags"
           type="text"
@@ -103,13 +167,18 @@
       <div id="message" class="message hidden"></div>
 
       <div id="duplicatePanel" class="duplicate-panel hidden">
-        <div class="duplicate-heading">Possible duplicate found</div>
+        <div class="duplicate-heading">
+          Possible duplicate found
+        </div>
+
         <p id="duplicateDescription"></p>
         <div id="duplicateMatches"></div>
+
         <div class="duplicate-actions">
           <button id="cancelSave" class="secondary-button" type="button">
             Go back
           </button>
+
           <button id="saveAnyway" class="warning-button" type="button">
             Save anyway
           </button>
@@ -123,8 +192,9 @@
 
       <div class="footer">
         <span>Powered by your SmartSnip workspace</span>
-        <span>v1.0.0</span>
+        <span>v1.1.0</span>
       </div>
+
     </main>
   </div>
 

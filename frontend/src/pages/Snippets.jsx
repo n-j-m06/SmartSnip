@@ -1,7 +1,7 @@
 
 import { useMemo, useState, useEffect } from "react";
 import { useSnippets } from "../context/SnippetContext";
-
+import api from "../services/api";
 import {
   Search,
   Plus,
@@ -405,73 +405,62 @@ export default function Snippets() {
   };
 
   // CHECK FOR DUPLICATES BEFORE SAVING
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  
+const handleSubmit = async (e) => {
+  e.preventDefault();
 
-    if (saving || metadataLoading) return;
+  if (saving || metadataLoading) return;
 
-    setSaving(true);
-    setActionError("");
+  setSaving(true);
+  setActionError("");
 
-    const preparedData = {
-      ...form,
-
-      tags: form.tags
-        .split(",")
-        .map((tag) => tag.trim())
-        .filter(Boolean),
-
-      domain
-    };
-
-    try {
-      const duplicateResponse = await fetch(
-        `${API_URL}/snippets/check-duplicates`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            title: preparedData.title,
-            content: preparedData.content,
-            url: preparedData.url,
-            excludeId: editingId || undefined
-          })
-        }
-      );
-
-      const duplicateResult = await duplicateResponse.json();
-
-      if (!duplicateResponse.ok) {
-        throw new Error(
-          duplicateResult.error ||
-            "Unable to check for duplicate snippets."
-        );
-      }
-
-      const matches = Array.isArray(duplicateResult.matches)
-        ? duplicateResult.matches
-        : [];
-
-      if (duplicateResult.hasDuplicates && matches.length > 0) {
-        setDuplicateMatches(matches);
-        setPendingSnippetData(preparedData);
-        setShowDuplicateWarning(true);
-        return;
-      }
-
-      await saveSnippet(preparedData);
-    } catch (err) {
-      setActionError(
-        err.message ||
-          err.response?.data?.error ||
-          "Unable to save snippet. Please try again."
-      );
-    } finally {
-      setSaving(false);
-    }
+  const preparedData = {
+    ...form,
+    tags: form.tags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean),
+    domain
   };
+
+  try {
+    // CHECK DUPLICATES WITH AUTHENTICATION
+    const duplicateResponse = await api.post(
+      "/snippets/check-duplicates",
+      {
+        title: preparedData.title,
+        content: preparedData.content,
+        url: preparedData.url,
+        excludeId: editingId || undefined
+      }
+    );
+
+    const duplicateResult = duplicateResponse.data;
+
+    const matches = Array.isArray(duplicateResult.matches)
+      ? duplicateResult.matches
+      : [];
+
+    if (duplicateResult.hasDuplicates && matches.length > 0) {
+      setDuplicateMatches(matches);
+      setPendingSnippetData(preparedData);
+      setShowDuplicateWarning(true);
+      return;
+    }
+
+    await saveSnippet(preparedData);
+
+  } catch (err) {
+    setActionError(
+      err.response?.data?.error ||
+      err.message ||
+      "Unable to save snippet. Please try again."
+    );
+  } finally {
+    setSaving(false);
+  }
+};
+
 
   // USER CHOOSES TO SAVE DESPITE DUPLICATES
   const handleSaveAnyway = async () => {

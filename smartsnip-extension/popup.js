@@ -1,7 +1,18 @@
-
 const API_URL = "http://localhost:5000/api";
+const TOKEN_KEY = "smartsnip_token";
+const USER_KEY = "smartsnip_user";
 
 const elements = {
+  loginView: document.getElementById("loginView"),
+  captureView: document.getElementById("captureView"),
+  loginForm: document.getElementById("loginForm"),
+  loginName: document.getElementById("loginName"),
+  loginPassword: document.getElementById("loginPassword"),
+  loginButton: document.getElementById("loginButton"),
+  loginMessage: document.getElementById("loginMessage"),
+  accountName: document.getElementById("accountName"),
+  logoutButton: document.getElementById("logoutButton"),
+
   pageTitle: document.getElementById("pageTitle"),
   pageDomain: document.getElementById("pageDomain"),
   title: document.getElementById("snippetTitle"),
@@ -24,9 +35,10 @@ const elements = {
 let currentTab = null;
 let pendingSave = false;
 let isSaving = false;
+let authToken = null;
 
 // --------------------------------------------------
-// UI HELPERS
+// MESSAGE HELPERS
 // --------------------------------------------------
 
 function showMessage(message, type = "info") {
@@ -37,6 +49,16 @@ function showMessage(message, type = "info") {
 function hideMessage() {
   elements.message.textContent = "";
   elements.message.className = "message hidden";
+}
+
+function showLoginMessage(message, type = "error") {
+  elements.loginMessage.textContent = message;
+  elements.loginMessage.className = `message ${type}`;
+}
+
+function hideLoginMessage() {
+  elements.loginMessage.textContent = "";
+  elements.loginMessage.className = "message hidden";
 }
 
 function getDomain(url) {
@@ -55,6 +77,187 @@ function updateCharacterCount() {
 function setLoading(button, loading, loadingText, normalText) {
   button.disabled = loading;
   button.textContent = loading ? loadingText : normalText;
+}
+
+// --------------------------------------------------
+// AUTHENTICATED API REQUEST
+// --------------------------------------------------
+
+async function apiRequest(endpoint, options = {}) {
+  if (!authToken) {
+    throw new Error("Please sign in to SmartSnip.");
+  }
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+      Authorization: `Bearer ${authToken}`
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (response.status === 401) {
+    await logout();
+    throw new Error("Your session expired. Please sign in again.");
+  }
+
+  if (!response.ok) {
+    throw new Error(data.error || "SmartSnip request failed.");
+  }
+
+  return data;
+}
+
+// --------------------------------------------------
+// LOGIN
+// --------------------------------------------------
+
+async function handleLogin(event) {
+  event.preventDefault();
+
+  const name = elements.loginName.value.trim();
+  const password = elements.loginPassword.value;
+
+  if (!name || !password) {
+    showLoginMessage("Enter your name and password.");
+    return;
+  }
+
+  setLoading(
+    elements.loginButton,
+    true,
+    "Signing in...",
+    "Sign In to SmartSnip"
+  );
+
+  hideLoginMessage();
+
+  try {
+    const response = await fetch(`${API_URL}/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ name, password })
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || !data.token || !data.user) {
+      throw new Error(data.error || "Login failed.");
+    }
+
+    authToken = data.token;
+
+    await chrome.storage.local.set({
+      [TOKEN_KEY]: data.token,
+      [USER_KEY]: data.user
+    });
+
+    elements.loginPassword.value = "";
+
+    await showCaptureView(data.user);
+
+  } catch (error) {
+    console.error("SmartSnip login error:", error);
+
+    showLoginMessage(
+      error.message || "Could not connect to SmartSnip."
+    );
+
+  } finally {
+    setLoading(
+      elements.loginButton,
+      false,
+      "Signing in...",
+      "Sign In to SmartSnip"
+    );
+  }
+}
+
+// --------------------------------------------------
+// LOGOUT
+// --------------------------------------------------
+
+async function logout() {
+  authToken = null;
+
+  await chrome.storage.local.remove([
+    TOKEN_KEY,
+    USER_KEY
+  ]);
+
+  elements.captureView.classList.add("hidden");
+  elements.loginView.classList.remove("hidden");
+
+  elements.loginPassword.value = "";
+
+  hideLoginMessage();
+}
+
+// --------------------------------------------------
+// RESTORE SESSION
+// --------------------------------------------------
+
+async function initializeAuthentication() {
+  elements.loginView.classList.add("hidden");
+  elements.captureView.classList.add("hidden");
+
+  try {
+    const stored = await chrome.storage.local.get([
+      TOKEN_KEY,
+      USER_KEY
+    ]);
+
+    if (!stored[TOKEN_KEY]) {
+      elements.loginView.classList.remove("hidden");
+      return;
+    }
+
+    authToken = stored[TOKEN_KEY];
+
+    const response = await apiRequest("/auth/me", {
+      method: "GET"
+    });
+
+    await chrome.storage.local.set({
+      [USER_KEY]: response.user
+    });
+
+    await showCaptureView(response.user);
+
+  } catch (error) {
+    console.error("Session verification error:", error);
+
+    authToken = null;
+
+    await chrome.storage.local.remove([
+      TOKEN_KEY,
+      USER_KEY
+    ]);
+
+    elements.loginView.classList.remove("hidden");
+
+    showLoginMessage(
+      "Please sign in again to connect your SmartSnip account."
+    );
+  }
+}
+
+// --------------------------------------------------
+// SHOW CAPTURE VIEW
+// --------------------------------------------------
+
+async function showCaptureView(user) {
+  elements.loginView.classList.add("hidden");
+  elements.captureView.classList.remove("hidden");
+
+  elements.accountName.textContent = user.name;
+
+  await loadCurrentPage();
 }
 
 // --------------------------------------------------
@@ -173,27 +376,17 @@ async function suggestIntelligence() {
   );
 
   try {
-    const response = await fetch(
-      `${API_URL}/intelligence/suggest`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          title,
-          content,
-          url: currentTab?.url || ""
-        })
-      }
-    );
+    const data = await apiRequest("/intelligence/suggest", {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        content,
+        url: currentTab?.url || ""
+      })
+    });
 
-    const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      throw new Error(
-        data.error || "Could not generate suggestions."
-      );
+    if (!data.success || !data.suggestions) {
+      throw new Error("Suggestions unavailable.");
     }
 
     const suggestions = data.suggestions;
@@ -215,12 +408,17 @@ async function suggestIntelligence() {
     hideMessage();
 
   } catch (error) {
-    console.error("Suggestion error:", error);
+    // AI suggestions are optional. Fail silently.
+    console.warn("AI suggestions unavailable:", error.message);
 
-    showMessage(
-      error.message || "Could not connect to SmartSnip.",
-      "error"
-    );
+    elements.category.value =
+      elements.category.value || "Other";
+
+    elements.confidence.textContent =
+      "Choose a category manually.";
+
+    hideMessage();
+
   } finally {
     setLoading(
       elements.suggestButton,
@@ -267,26 +465,10 @@ function buildSnippetPayload() {
 // --------------------------------------------------
 
 async function checkDuplicates(payload) {
-  const response = await fetch(
-    `${API_URL}/snippets/check-duplicates`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(payload)
-    }
-  );
-
-  const data = await response.json();
-
-  if (!response.ok || !data.success) {
-    throw new Error(
-      data.error || "Could not check for duplicate snippets."
-    );
-  }
-
-  return data;
+  return apiRequest("/snippets/check-duplicates", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
 }
 
 function showDuplicateWarning(matches) {
@@ -348,10 +530,7 @@ async function saveSnippet(skipDuplicateCheck = false) {
   }
 
   if (payload.contextText.length > 5000) {
-    showMessage(
-      "Your research note is too long.",
-      "error"
-    );
+    showMessage("Your research note is too long.", "error");
     return;
   }
 
@@ -366,30 +545,16 @@ async function saveSnippet(skipDuplicateCheck = false) {
       const duplicateData = await checkDuplicates(payload);
 
       if (duplicateData.hasDuplicates) {
-        showDuplicateWarning(duplicateData.matches);
+        showDuplicateWarning(duplicateData.matches || []);
         pendingSave = true;
         return;
       }
     }
 
-    const response = await fetch(
-      `${API_URL}/snippets`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(payload)
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        data.error || "Failed to save your snippet."
-      );
-    }
+    await apiRequest("/snippets", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
 
     pendingSave = false;
     hideDuplicateWarning();
@@ -424,6 +589,10 @@ async function saveSnippet(skipDuplicateCheck = false) {
 // EVENT LISTENERS
 // --------------------------------------------------
 
+elements.loginForm.addEventListener("submit", handleLogin);
+
+elements.logoutButton.addEventListener("click", logout);
+
 elements.content.addEventListener(
   "input",
   updateCharacterCount
@@ -439,26 +608,20 @@ elements.saveButton.addEventListener(
   () => saveSnippet(false)
 );
 
-elements.saveAnyway.addEventListener(
-  "click",
-  () => {
-    if (pendingSave) {
-      hideDuplicateWarning();
-      saveSnippet(true);
-    }
-  }
-);
-
-elements.cancelSave.addEventListener(
-  "click",
-  () => {
-    pendingSave = false;
+elements.saveAnyway.addEventListener("click", () => {
+  if (pendingSave) {
     hideDuplicateWarning();
+    saveSnippet(true);
   }
-);
+});
+
+elements.cancelSave.addEventListener("click", () => {
+  pendingSave = false;
+  hideDuplicateWarning();
+});
 
 // --------------------------------------------------
 // INITIALIZE
 // --------------------------------------------------
 
-loadCurrentPage();
+initializeAuthentication();

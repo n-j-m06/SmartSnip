@@ -5,7 +5,6 @@ import {
   useEffect,
   useState,
   useCallback,
-  useRef,
 } from "react";
 
 import api from "../services/api";
@@ -14,17 +13,8 @@ const SnippetContext = createContext();
 
 export const useSnippets = () => useContext(SnippetContext);
 
-export function SnippetProvider({ children }) {
-  const [snippets, setSnippets] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [captureNotice, setCaptureNotice] = useState(null);
-
-  const knownIdsRef = useRef(new Set());
-  const initializedRef = useRef(false);
-
-  // Normalize snippet data
-  const normalizeSnippet = (snippet) => ({
+function normalizeSnippet(snippet) {
+  return {
     ...snippet,
     url: snippet.url || "",
     category: snippet.category || "Other",
@@ -33,26 +23,30 @@ export function SnippetProvider({ children }) {
     pageTitle: snippet.pageTitle || "",
     domain: snippet.domain || "",
     contextText: snippet.contextText || "",
-  });
-
-  // Update known snippet IDs
-  const updateKnownIds = (items) => {
-    knownIdsRef.current = new Set(
-      items.map((item) => String(item.id))
-    );
+    aiSummary: snippet.aiSummary || "",
+    aiKeyPoints: Array.isArray(snippet.aiKeyPoints)
+      ? snippet.aiKeyPoints
+      : [],
+    aiTakeaways: Array.isArray(snippet.aiTakeaways)
+      ? snippet.aiTakeaways
+      : [],
+    summarizedAt: snippet.summarizedAt || null,
   };
+}
 
-  // Fetch snippets from backend
+export function SnippetProvider({ children }) {
+  const [snippets, setSnippets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Fetch authenticated user's snippets
   const fetchSnippets = useCallback(async () => {
     try {
-      setError("");
-
       const response = await api.get("/snippets");
-
       const normalized = response.data.map(normalizeSnippet);
 
       setSnippets(normalized);
-      updateKnownIds(normalized);
+      setError("");
 
       return normalized;
     } catch (err) {
@@ -65,107 +59,24 @@ export function SnippetProvider({ children }) {
     }
   }, []);
 
-  // Initial loading, legacy migration and background synchronization
+  // Initial loading and automatic synchronization
   useEffect(() => {
     let active = true;
-    let pollingInterval;
+    let intervalId;
 
     const initialize = async () => {
       try {
-        setError("");
-
         const response = await api.get("/snippets");
 
-        let serverSnippets = response.data;
-
-        const legacyData = JSON.parse(
-          localStorage.getItem("smartsnip_data") || "[]"
-        );
-
-        if (
-          serverSnippets.length === 0 &&
-          Array.isArray(legacyData) &&
-          legacyData.length > 0
-        ) {
-          for (const item of legacyData) {
-            await api.post("/snippets", {
-              title: item.title,
-              content: item.content,
-              url: item.url || "",
-              category: item.category || "Other",
-              tags: Array.isArray(item.tags) ? item.tags : [],
-              favorite: Boolean(item.favorite),
-              pageTitle: item.pageTitle || "",
-              domain: item.domain || "",
-              contextText: item.contextText || "",
-            });
-          }
-
-          localStorage.removeItem("smartsnip_data");
-
-          const updated = await api.get("/snippets");
-          serverSnippets = updated.data;
+        if (active) {
+          setSnippets(response.data.map(normalizeSnippet));
+          setError("");
         }
-
-        if (!active) return;
-
-        const normalized = serverSnippets.map(normalizeSnippet);
-
-        setSnippets(normalized);
-        updateKnownIds(normalized);
-        setError("");
-
-        initializedRef.current = true;
-
-        // Poll backend for snippets saved externally
-        pollingInterval = setInterval(async () => {
-          if (!active || document.visibilityState === "hidden") {
-            return;
-          }
-
-          try {
-            const latestResponse = await api.get("/snippets");
-
-            if (!active) return;
-
-            const latest = latestResponse.data.map(normalizeSnippet);
-
-            const newCaptures = latest.filter(
-              (item) =>
-                !knownIdsRef.current.has(String(item.id))
-            );
-
-            if (newCaptures.length > 0) {
-              const newestCapture = newCaptures[0];
-
-              setCaptureNotice({
-                id: `${newestCapture.id}-${Date.now()}`,
-                title: newestCapture.title || "New snippet",
-                source:
-                  newestCapture.domain ||
-                  newestCapture.url ||
-                  "Chrome Extension",
-                createdAt: newestCapture.createdAt,
-              });
-            }
-
-            setSnippets(latest);
-            updateKnownIds(latest);
-            setError("");
-          } catch (err) {
-            if (active) {
-              setError(
-                err.response?.data?.error ||
-                  "Unable to synchronize with SmartSnip server."
-              );
-            }
-          }
-        }, 10000);
       } catch (err) {
         if (active) {
           setError(
             err.response?.data?.error ||
-              "Unable to load snippets. Check whether the backend is running."
+            "Unable to load snippets. Check whether the backend is running."
           );
         }
       } finally {
@@ -177,41 +88,59 @@ export function SnippetProvider({ children }) {
 
     initialize();
 
-    return () => {
-      active = false;
-      initializedRef.current = false;
+    // Check for extension-created snippets every 5 seconds
+    intervalId = setInterval(() => {
+      if (!document.hidden && active) {
+        fetchSnippets().catch((err) => {
+          console.error("Automatic snippet sync failed:", err);
+        });
+      }
+    }, 5000);
 
-      if (pollingInterval) {
-        clearInterval(pollingInterval);
+    // Refresh when the user returns to the website tab
+    const handleVisibilityChange = () => {
+      if (!document.hidden && active) {
+        fetchSnippets().catch((err) => {
+          console.error("Snippet refresh failed:", err);
+        });
       }
     };
-  }, []);
+
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibilityChange
+    );
+
+    return () => {
+      active = false;
+      clearInterval(intervalId);
+
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange
+      );
+    };
+  }, [fetchSnippets]);
 
   // Add snippet
   const addSnippet = async (snippet) => {
     try {
       setError("");
 
-      const payload = normalizeSnippet(snippet);
-
-      const response = await api.post("/snippets", payload);
+      const response = await api.post(
+        "/snippets",
+        normalizeSnippet(snippet)
+      );
 
       const savedSnippet = normalizeSnippet(response.data);
 
-      setSnippets((prev) => {
-        const updated = [savedSnippet, ...prev];
-
-        updateKnownIds(updated);
-
-        return updated;
-      });
+      setSnippets((prev) => [savedSnippet, ...prev]);
 
       return savedSnippet;
     } catch (err) {
       setError(
         err.response?.data?.error || "Failed to save snippet."
       );
-
       throw err;
     }
   };
@@ -221,20 +150,16 @@ export function SnippetProvider({ children }) {
     try {
       setError("");
 
-      const payload = normalizeSnippet(updatedData);
-
       const response = await api.put(
         `/snippets/${id}`,
-        payload
+        normalizeSnippet(updatedData)
       );
 
       const updatedSnippet = normalizeSnippet(response.data);
 
       setSnippets((prev) =>
         prev.map((item) =>
-          String(item.id) === String(id)
-            ? updatedSnippet
-            : item
+          item.id === id ? updatedSnippet : item
         )
       );
 
@@ -243,7 +168,6 @@ export function SnippetProvider({ children }) {
       setError(
         err.response?.data?.error || "Failed to update snippet."
       );
-
       throw err;
     }
   };
@@ -255,27 +179,15 @@ export function SnippetProvider({ children }) {
 
       await api.delete(`/snippets/${id}`);
 
-      setSnippets((prev) => {
-        const updated = prev.filter(
-          (item) => String(item.id) !== String(id)
-        );
-
-        updateKnownIds(updated);
-
-        return updated;
-      });
+      setSnippets((prev) =>
+        prev.filter((item) => item.id !== id)
+      );
     } catch (err) {
       setError(
         err.response?.data?.error || "Failed to delete snippet."
       );
-
       throw err;
     }
-  };
-
-  // Dismiss capture notification
-  const dismissCaptureNotice = () => {
-    setCaptureNotice(null);
   };
 
   return (
@@ -284,8 +196,6 @@ export function SnippetProvider({ children }) {
         snippets,
         loading,
         error,
-        captureNotice,
-        dismissCaptureNotice,
         addSnippet,
         updateSnippet,
         deleteSnippet,
