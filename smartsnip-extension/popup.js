@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5000/api";
+const API_URL = "https://smartsnip-backend-q93i.onrender.com/api";
 const TOKEN_KEY = "smartsnip_token";
 const USER_KEY = "smartsnip_user";
 
