@@ -5,38 +5,29 @@ import {
   MousePointerClick,
   RefreshCw,
   ShieldCheck,
-  Globe,
-  Download,
-  ExternalLink
+  Globe
 } from "lucide-react";
-
-const DOWNLOAD_URL =
-  "https://github.com/n-j-m06/SmartSnip/releases/download/v1.0.0/SmartSnip-v1.0.0.zip";
 
 const features = [
   {
     icon: MousePointerClick,
     title: "One-click research capture",
-    description:
-      "Capture useful webpage content and selected text directly from your browser."
+    description: "Capture useful webpage content and selected text directly from your browser."
   },
   {
     icon: Bookmark,
     title: "Save everything in one place",
-    description:
-      "Organize articles, notes, and discoveries in your SmartSnip workspace."
+    description: "Organize articles, notes, and discoveries in your SmartSnip workspace."
   },
   {
     icon: RefreshCw,
     title: "Automatic synchronization",
-    description:
-      "Your saved snippets sync with your SmartSnip account."
+    description: "Your saved snippets sync with your SmartSnip account."
   },
   {
     icon: ShieldCheck,
     title: "Secure account access",
-    description:
-      "Log in using the same credentials as your SmartSnip account."
+    description: "Log in using the same credentials as your SmartSnip account."
   }
 ];
 
@@ -70,15 +61,9 @@ export default function Extension() {
             <Puzzle size={32} className="text-white" />
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 mb-4">
-            <h2 className="text-2xl md:text-3xl font-bold text-white">
-              Research smarter. Browse better.
-            </h2>
-
-            <span className="text-xs bg-violet-500/20 text-violet-300 px-3 py-1 rounded-full">
-              v1.0.0
-            </span>
-          </div>
+          <h2 className="text-2xl md:text-3xl font-bold text-white mb-4">
+            Research smarter. Browse better.
+          </h2>
 
           <p className="text-gray-300 leading-relaxed mb-8">
             Save articles, extract important content, add
@@ -86,36 +71,17 @@ export default function Extension() {
             with your SmartSnip account without leaving your browser.
           </p>
 
-          <div className="inline-flex items-center gap-3 px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-gray-300 mb-6">
+          <div className="inline-flex items-center gap-3 px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-gray-300">
             <Globe size={22} />
             <span className="font-medium">Google Chrome</span>
-            <span className="text-xs bg-green-500/20 text-green-300 px-3 py-1 rounded-full">
-              Available
+            <span className="text-xs bg-violet-500/20 text-violet-300 px-3 py-1 rounded-full">
+              Coming soon
             </span>
           </div>
 
-          <div className="flex flex-wrap gap-4">
-            <a
-              href={DOWNLOAD_URL}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold transition shadow-lg shadow-violet-900/30"
-            >
-              <Download size={19} />
-              Download for Chrome
-            </a>
-
-            <a
-              href="https://github.com/n-j-m06/SmartSnip/releases"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 font-medium transition"
-            >
-              View Releases
-              <ExternalLink size={16} />
-            </a>
-          </div>
-
           <p className="text-gray-500 text-xs mt-4">
-            Free download · GitHub Releases · Version 1.0.0
+            The Chrome Web Store installation link will be available
+            after the extension is published.
           </p>
 
         </div>
@@ -149,43 +115,16 @@ export default function Extension() {
       </div>
 
       <div className="mt-10 p-6 rounded-2xl border border-white/10 bg-white/[0.03]">
-        <h3 className="text-white font-semibold mb-4">
+        <h3 className="text-white font-semibold mb-2">
           Getting started
         </h3>
 
         <ol className="text-sm text-gray-400 space-y-3 list-decimal pl-5">
-          <li>
-            Download the SmartSnip extension ZIP file.
-          </li>
-          <li>
-            Extract the downloaded ZIP file to a folder.
-          </li>
-          <li>
-            Open Chrome and visit chrome://extensions.
-          </li>
-          <li>
-            Enable Developer mode.
-          </li>
-          <li>
-            Click Load unpacked and select the extracted extension folder.
-          </li>
-          <li>
-            Pin SmartSnip to your browser toolbar.
-          </li>
-          <li>
-            Log in using your existing SmartSnip credentials and start capturing research.
-          </li>
+          <li>Install SmartSnip from the Chrome Web Store once it is published.</li>
+          <li>Pin the extension to your browser toolbar.</li>
+          <li>Log in using your existing SmartSnip credentials.</li>
+          <li>Visit any webpage and start capturing research.</li>
         </ol>
-
-        <a
-          href="https://github.com/n-j-m06/SmartSnip"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 text-violet-400 hover:text-violet-300 text-sm mt-6 transition"
-        >
-          View source code on GitHub
-          <ExternalLink size={15} />
-        </a>
       </div>
 
     </div>
