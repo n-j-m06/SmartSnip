@@ -1,3 +1,4 @@
+
 import { useMemo, useState, useEffect } from "react";
 import { useSnippets } from "../context/SnippetContext";
 
@@ -21,7 +22,10 @@ import {
   Sparkles,
   Image as ImageIcon,
   Clock,
-  User
+  User,
+  Copy,
+  AlertTriangle,
+  CheckCircle2
 } from "lucide-react";
 
 const emptyForm = {
@@ -106,6 +110,11 @@ export default function Snippets() {
   const [actionError, setActionError] = useState("");
   const [deletingId, setDeletingId] = useState(null);
   const [favoriteLoading, setFavoriteLoading] = useState(null);
+
+  // DUPLICATE DETECTION STATES
+  const [duplicateMatches, setDuplicateMatches] = useState([]);
+  const [pendingSnippetData, setPendingSnippetData] = useState(null);
+  const [showDuplicateWarning, setShowDuplicateWarning] = useState(false);
 
   const domain = form.domain || extractDomain(form.url);
 
@@ -288,6 +297,13 @@ export default function Snippets() {
     });
   }, [snippets, search, filter]);
 
+  // RESET DUPLICATE DETECTION
+  const resetDuplicateDetection = () => {
+    setDuplicateMatches([]);
+    setPendingSnippetData(null);
+    setShowDuplicateWarning(false);
+  };
+
   // OPEN ADD MODAL
   const openAdd = () => {
     setEditingId(null);
@@ -297,6 +313,7 @@ export default function Snippets() {
     setMetadataError("");
     setMetadataSuccess(false);
     setMetadataDetails(null);
+    resetDuplicateDetection();
 
     setShowModal(true);
   };
@@ -321,6 +338,7 @@ export default function Snippets() {
     setMetadataError("");
     setMetadataSuccess(false);
     setMetadataDetails(null);
+    resetDuplicateDetection();
 
     setShowModal(true);
   };
@@ -337,6 +355,7 @@ export default function Snippets() {
     setMetadataError("");
     setMetadataSuccess(false);
     setMetadataDetails(null);
+    resetDuplicateDetection();
   };
 
   // HANDLE FORM CHANGES
@@ -358,6 +377,11 @@ export default function Snippets() {
       };
     });
 
+    // Clear an earlier duplicate warning if the user changes the data.
+    if (showDuplicateWarning) {
+      resetDuplicateDetection();
+    }
+
     if (field === "url") {
       setMetadataError("");
       setMetadataSuccess(false);
@@ -365,7 +389,22 @@ export default function Snippets() {
     }
   };
 
-  // SAVE SNIPPET
+  // ACTUALLY SAVE THE SNIPPET
+  const saveSnippet = async (preparedData) => {
+    if (editingId) {
+      await updateSnippet(editingId, preparedData);
+    } else {
+      await addSnippet(preparedData);
+    }
+
+    setShowModal(false);
+    setEditingId(null);
+    setForm({ ...emptyForm });
+    setActionError("");
+    resetDuplicateDetection();
+  };
+
+  // CHECK FOR DUPLICATES BEFORE SAVING
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -386,23 +425,77 @@ export default function Snippets() {
     };
 
     try {
-      if (editingId) {
-        await updateSnippet(editingId, preparedData);
-      } else {
-        await addSnippet(preparedData);
+      const duplicateResponse = await fetch(
+        `${API_URL}/snippets/check-duplicates`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            title: preparedData.title,
+            content: preparedData.content,
+            url: preparedData.url,
+            excludeId: editingId || undefined
+          })
+        }
+      );
+
+      const duplicateResult = await duplicateResponse.json();
+
+      if (!duplicateResponse.ok) {
+        throw new Error(
+          duplicateResult.error ||
+            "Unable to check for duplicate snippets."
+        );
       }
 
-      setShowModal(false);
-      setEditingId(null);
-      setForm({ ...emptyForm });
+      const matches = Array.isArray(duplicateResult.matches)
+        ? duplicateResult.matches
+        : [];
+
+      if (duplicateResult.hasDuplicates && matches.length > 0) {
+        setDuplicateMatches(matches);
+        setPendingSnippetData(preparedData);
+        setShowDuplicateWarning(true);
+        return;
+      }
+
+      await saveSnippet(preparedData);
     } catch (err) {
       setActionError(
-        err.response?.data?.error ||
+        err.message ||
+          err.response?.data?.error ||
           "Unable to save snippet. Please try again."
       );
     } finally {
       setSaving(false);
     }
+  };
+
+  // USER CHOOSES TO SAVE DESPITE DUPLICATES
+  const handleSaveAnyway = async () => {
+    if (!pendingSnippetData || saving) return;
+
+    setSaving(true);
+    setActionError("");
+
+    try {
+      await saveSnippet(pendingSnippetData);
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error ||
+          err.message ||
+          "Unable to save snippet. Please try again."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // CANCEL DUPLICATE WARNING
+  const handleCancelDuplicateSave = () => {
+    resetDuplicateDetection();
   };
 
   // TOGGLE FAVORITE
@@ -449,6 +542,11 @@ export default function Snippets() {
     } finally {
       setDeletingId(null);
     }
+  };
+
+  // GET THE SNIPPET DATA FROM A DUPLICATE MATCH
+  const getMatchedSnippet = (match) => {
+    return match.snippet || match;
   };
 
   return (
@@ -991,28 +1089,144 @@ export default function Snippets() {
               Mark as favorite
             </label>
 
+            {/* DUPLICATE WARNING */}
+            {showDuplicateWarning && (
+              <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 mb-5">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle
+                    size={21}
+                    className="text-amber-400 shrink-0 mt-0.5"
+                  />
+
+                  <div>
+                    <h3 className="font-semibold text-amber-300">
+                      Possible duplicate snippets found
+                    </h3>
+
+                    <p className="text-xs text-gray-300 mt-1 leading-relaxed">
+                      SmartSnip found existing snippets that look similar
+                      to the one you're trying to save. Review them before
+                      continuing.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 space-y-3">
+                  {duplicateMatches.map((match, index) => {
+                    const matchedSnippet = getMatchedSnippet(match);
+
+                    const similarity = Number(
+                      match.similarity ?? match.similarityScore ?? 0
+                    );
+
+                    return (
+                      <div
+                        key={matchedSnippet.id || index}
+                        className="bg-[#100D20] border border-white/10 rounded-lg p-3"
+                      >
+                        <div className="flex justify-between items-start gap-3">
+                          <div className="min-w-0">
+                            <h4 className="text-sm font-semibold text-white break-words">
+                              {matchedSnippet.title || "Untitled snippet"}
+                            </h4>
+
+                            <p className="text-xs text-gray-400 mt-1 line-clamp-2">
+                              {matchedSnippet.content ||
+                                "No content preview available."}
+                            </p>
+                          </div>
+
+                          <span className="shrink-0 text-xs font-semibold text-amber-300 bg-amber-500/10 px-2 py-1 rounded-lg">
+                            {similarity.toFixed(1)}%
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap justify-between items-center gap-2 mt-3">
+                          <span className="text-xs text-gray-500">
+                            {matchedSnippet.category || "Other"}
+                            {matchedSnippet.createdAt
+                              ? ` • ${formatDate(matchedSnippet.createdAt)}`
+                              : ""}
+                          </span>
+
+                          {matchedSnippet.url && (
+                            <a
+                              href={matchedSnippet.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-violet-400 hover:text-violet-300 flex items-center gap-1"
+                            >
+                              Review source
+                              <ExternalLink size={12} />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <p className="text-xs text-gray-400 mt-3">
+                  Similarity is based on title and content comparison.
+                  You can still save this snippet if it contains different
+                  information.
+                </p>
+
+                <div className="grid grid-cols-2 gap-3 mt-4">
+                  <button
+                    type="button"
+                    onClick={handleCancelDuplicateSave}
+                    disabled={saving}
+                    className="border border-white/15 hover:bg-white/5 rounded-xl py-2.5 text-sm font-medium transition disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSaveAnyway}
+                    disabled={saving}
+                    className="bg-violet-600 hover:bg-violet-500 rounded-xl py-2.5 text-sm font-semibold transition flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    {saving ? (
+                      <Loader2 size={15} className="animate-spin" />
+                    ) : (
+                      <CheckCircle2 size={15} />
+                    )}
+
+                    Save Anyway
+                  </button>
+                </div>
+              </div>
+            )}
+
             {actionError && (
-              <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-3 mb-4 text-sm">
-                {actionError}
+              <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-3 mb-4 text-sm flex items-start gap-2">
+                <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                <span>{actionError}</span>
               </div>
             )}
 
             {/* SAVE */}
-            <button
-              type="submit"
-              disabled={saving || metadataLoading}
-              className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-60 rounded-xl py-3 font-semibold transition flex items-center justify-center gap-2"
-            >
-              {saving && (
-                <Loader2 size={17} className="animate-spin" />
-              )}
-
-              {saving
-                ? "Saving..."
-                : editingId
-                  ? "Save Changes"
-                  : "Save Snippet"}
-            </button>
+            {!showDuplicateWarning && (
+              <button
+                type="submit"
+                disabled={saving || metadataLoading}
+                className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-60 rounded-xl py-3 font-semibold transition flex items-center justify-center gap-2"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 size={17} className="animate-spin" />
+                    Checking for duplicates...
+                  </>
+                ) : (
+                  <>
+                    <Copy size={16} />
+                    {editingId ? "Check & Save Changes" : "Check & Save Snippet"}
+                  </>
+                )}
+              </button>
+            )}
           </form>
         </div>
       )}

@@ -1,0 +1,22 @@
+
+
+
+{
+  "manifest_version": 3,
+  "name": "SmartSnip - Research Capture",
+  "version": "1.0.0",
+  "description": "Capture, organize and save research snippets directly to SmartSnip.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://localhost:5000/*",
+    "http://127.0.0.1:5000/*"
+  ],
+  "action": {
+    "default_title": "Save to SmartSnip",
+    "default_popup": "popup.html"
+  }
+}

@@ -1,5 +1,4 @@
 
-
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -13,17 +12,36 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+const allowedFrontend = process.env.FRONTEND_URL || "http://localhost:5173";
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173"
+    origin(origin, callback) {
+      // Allow browser requests without an Origin header,
+      // the configured frontend, and locally installed extensions.
+      if (
+        !origin ||
+        origin === allowedFrontend ||
+        origin === "http://127.0.0.1:5173" ||
+        origin.startsWith("chrome-extension://")
+      ) {
+        return callback(null, true);
+      }
+
+      return callback(new Error("Origin not allowed by CORS."));
+    }
   })
 );
 
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "2mb" }));
 
 const openai = process.env.OPENAI_API_KEY
   ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
   : null;
+
+// --------------------------------------------------
+// GENERAL HELPERS
+// --------------------------------------------------
 
 function extractDomain(url) {
   if (!url) return "";
@@ -71,19 +89,275 @@ function formatSnippet(item) {
   };
 }
 
+// --------------------------------------------------
+// TEXT INTELLIGENCE
+// --------------------------------------------------
+
+const STOPWORDS = new Set([
+  "about", "above", "after", "again", "against", "also",
+  "among", "because", "been", "before", "being", "below",
+  "between", "both", "could", "does", "doing", "during",
+  "each", "from", "further", "have", "having", "here",
+  "hers", "him", "himself", "into", "itself", "just",
+  "more", "most", "other", "over", "same", "should",
+  "some", "such", "than", "that", "their", "theirs",
+  "them", "themselves", "then", "there", "these", "they",
+  "this", "those", "through", "under", "until", "very",
+  "what", "when", "where", "which", "while", "with",
+  "would", "your", "yours", "yourself", "yourselves",
+  "www", "http", "https", "com", "org", "html",
+  "page", "home", "click", "read", "learn", "using",
+  "used", "use", "make", "made", "many", "much",
+  "one", "two", "three", "first", "new", "may",
+  "can", "will", "not", "all", "any", "are", "was",
+  "were", "has", "had", "its", "our", "out", "you",
+  "for", "and", "the", "but", "who", "why", "how",
+  "from", "his", "her", "she", "him", "its", "get",
+  "got", "does", "did", "don", "now", "per", "via"
+]);
+
+const CATEGORY_KEYWORDS = {
+  "AI & ML": [
+    "artificial intelligence", "machine learning", "deep learning",
+    "neural network", "generative ai", "large language model",
+    "transformer", "computer vision", "natural language processing",
+    "nlp", "reinforcement learning", "llm", "chatbot",
+    "tensorflow", "pytorch", "classification", "regression",
+    "embedding", "vector database", "agentic ai"
+  ],
+
+  Programming: [
+    "programming", "javascript", "python", "java", "c++",
+    "typescript", "react", "node.js", "express", "api",
+    "software development", "source code", "algorithm",
+    "data structure", "debugging", "compiler", "git",
+    "github", "database", "sql", "html", "css"
+  ],
+
+  Technology: [
+    "technology", "software", "hardware", "cloud computing",
+    "cybersecurity", "blockchain", "internet of things",
+    "iot", "robotics", "virtual reality", "augmented reality",
+    "operating system", "networking", "computer"
+  ],
+
+  Research: [
+    "research paper", "journal", "methodology", "experiment",
+    "literature review", "hypothesis", "research study",
+    "academic", "publication", "citation", "findings",
+    "scientific study", "survey"
+  ],
+
+  Education: [
+    "education", "university", "college", "student",
+    "course", "curriculum", "learning", "teaching",
+    "lecture", "tutorial", "exam", "scholarship",
+    "classroom", "academic"
+  ],
+
+  Business: [
+    "business", "entrepreneurship", "startup", "marketing",
+    "finance", "investment", "revenue", "management",
+    "economics", "market", "customer", "strategy",
+    "company", "industry", "sales"
+  ],
+
+  Science: [
+    "science", "physics", "chemistry", "biology",
+    "astronomy", "mathematics", "scientific", "experiment",
+    "molecule", "genetics", "climate", "environment",
+    "space", "energy"
+  ],
+
+  Sports: [
+    "football", "soccer", "cricket", "basketball",
+    "tennis", "athlete", "player", "championship",
+    "tournament", "league", "goal", "match",
+    "coach", "fifa", "uefa", "olympics"
+  ]
+};
+
+function normalizeText(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/[^a-z0-9+#.\s-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function tokenize(text) {
+  return normalizeText(text)
+    .split(/\s+/)
+    .filter(word =>
+      word.length >= 3 &&
+      !STOPWORDS.has(word) &&
+      !/^\d+$/.test(word)
+    );
+}
+
+// Extract frequently occurring meaningful terms.
+function generateTags(title, content) {
+  const titleWords = tokenize(title);
+  const contentWords = tokenize(String(content).slice(0, 15000));
+
+  const frequency = new Map();
+
+  // Title words receive extra weight.
+  titleWords.forEach(word => {
+    frequency.set(word, (frequency.get(word) || 0) + 4);
+  });
+
+  contentWords.forEach(word => {
+    frequency.set(word, (frequency.get(word) || 0) + 1);
+  });
+
+  // Prefer meaningful multi-word phrases.
+  const phrases = normalizeText(title)
+    .split(/\s+/)
+    .filter(word =>
+      word.length >= 3 &&
+      !STOPWORDS.has(word) &&
+      !/^\d+$/.test(word)
+    );
+
+  const phraseCounts = new Map();
+
+  for (let i = 0; i < phrases.length - 1; i++) {
+    const phrase = `${phrases[i]} ${phrases[i + 1]}`;
+
+    phraseCounts.set(
+      phrase,
+      (phraseCounts.get(phrase) || 0) + 6
+    );
+  }
+
+  const rankedWords = [...frequency.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([word]) => word);
+
+  const rankedPhrases = [...phraseCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([phrase]) => phrase);
+
+  const tags = [];
+  const seen = new Set();
+
+  for (const phrase of rankedPhrases) {
+    if (tags.length >= 4) break;
+
+    if (!seen.has(phrase)) {
+      tags.push(phrase);
+      seen.add(phrase);
+    }
+  }
+
+  for (const word of rankedWords) {
+    if (tags.length >= 8) break;
+
+    if (!seen.has(word)) {
+      tags.push(word);
+      seen.add(word);
+    }
+  }
+
+  return tags;
+}
+
+// Predict category using weighted keyword matching.
+function predictCategory(title, content, url = "") {
+  const combined = normalizeText(
+    `${title} ${title} ${String(content).slice(0, 12000)} ${url}`
+  );
+
+  const scores = {};
+
+  for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
+    let score = 0;
+
+    for (const keyword of keywords) {
+      const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(`\\b${escaped}\\b`, "g");
+      const matches = combined.match(regex);
+
+      if (matches) {
+        score += matches.length * (
+          title.toLowerCase().includes(keyword) ? 4 : 1
+        );
+      }
+    }
+
+    scores[category] = score;
+  }
+
+  const ranked = Object.entries(scores)
+    .sort((a, b) => b[1] - a[1]);
+
+  const [bestCategory, bestScore] = ranked[0];
+  const totalScore = ranked.reduce((sum, item) => sum + item[1], 0);
+
+  if (bestScore === 0) {
+    return {
+      category: "Other",
+      confidence: 0,
+      scores
+    };
+  }
+
+  const confidence = Math.round(
+    (bestScore / totalScore) * 100
+  );
+
+  return {
+    category: bestCategory,
+    confidence,
+    scores
+  };
+}
+
+// --------------------------------------------------
+// DUPLICATE DETECTION HELPERS
+// --------------------------------------------------
+
+function jaccardSimilarity(textA, textB) {
+  const a = new Set(tokenize(textA));
+  const b = new Set(tokenize(textB));
+
+  if (!a.size || !b.size) return 0;
+
+  let intersection = 0;
+
+  for (const word of a) {
+    if (b.has(word)) intersection++;
+  }
+
+  const union = new Set([...a, ...b]).size;
+
+  return union ? (intersection / union) * 100 : 0;
+}
+
+// --------------------------------------------------
+// HEALTH CHECK
+// --------------------------------------------------
+
 app.get("/", (req, res) => {
   res.json({
+    success: true,
     message: "SmartSnip backend is running successfully!"
   });
 });
 
-// WEBPAGE METADATA EXTRACTION
+// --------------------------------------------------
+// AUTOMATIC WEBPAGE METADATA
+// --------------------------------------------------
+
 app.post("/api/metadata", async (req, res) => {
   try {
     const { url } = req.body;
 
     if (typeof url !== "string" || !url.trim()) {
       return res.status(400).json({
+        success: false,
         error: "Please provide a webpage URL."
       });
     }
@@ -98,12 +372,70 @@ app.post("/api/metadata", async (req, res) => {
     console.error("Metadata extraction error:", error.message);
 
     res.status(400).json({
+      success: false,
       error: error.message || "Could not retrieve webpage metadata."
     });
   }
 });
 
+// --------------------------------------------------
+// AUTOMATIC TAGS AND CATEGORY SUGGESTIONS
+// --------------------------------------------------
+
+app.post("/api/intelligence/suggest", (req, res) => {
+  try {
+    const {
+      title = "",
+      content = "",
+      url = ""
+    } = req.body;
+
+    if (
+      typeof title !== "string" ||
+      typeof content !== "string" ||
+      typeof url !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "Title, content and URL must be text."
+      });
+    }
+
+    if (!title.trim() || !content.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: "Title and content are required."
+      });
+    }
+
+    const tags = generateTags(title, content);
+
+    const prediction = predictCategory(title, content, url);
+
+    res.json({
+      success: true,
+      suggestions: {
+        category: prediction.category,
+        confidence: prediction.confidence,
+        tags,
+        categoryScores: prediction.scores
+      }
+    });
+
+  } catch (error) {
+    console.error("Intelligence suggestion error:", error);
+
+    res.status(500).json({
+      success: false,
+      error: "Could not generate research suggestions."
+    });
+  }
+});
+
+// --------------------------------------------------
 // GET ALL SNIPPETS
+// --------------------------------------------------
+
 app.get("/api/snippets", (req, res) => {
   try {
     const rows = db
@@ -111,6 +443,7 @@ app.get("/api/snippets", (req, res) => {
       .all();
 
     res.json(rows.map(formatSnippet));
+
   } catch (error) {
     console.error("Fetch error:", error);
 
@@ -120,7 +453,92 @@ app.get("/api/snippets", (req, res) => {
   }
 });
 
+// --------------------------------------------------
+// CHECK FOR DUPLICATES
+// --------------------------------------------------
+
+app.post("/api/snippets/check-duplicates", (req, res) => {
+  try {
+    const {
+      title = "",
+      content = "",
+      url = "",
+      excludeId = null
+    } = req.body;
+
+    if (
+      typeof title !== "string" ||
+      typeof content !== "string" ||
+      typeof url !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid duplicate-check data."
+      });
+    }
+
+    const snippets = db
+      .prepare("SELECT * FROM snippets")
+      .all()
+      .filter(item => item.id !== excludeId);
+
+    const matches = snippets.map(item => {
+      const exactUrlMatch =
+        Boolean(url) &&
+        Boolean(item.url) &&
+        url.trim().toLowerCase() === item.url.trim().toLowerCase();
+
+      const titleSimilarity = jaccardSimilarity(
+        title,
+        item.title
+      );
+
+      const contentSimilarity = jaccardSimilarity(
+        content,
+        item.content
+      );
+
+      let similarity =
+        titleSimilarity * 0.4 +
+        contentSimilarity * 0.6;
+
+      if (exactUrlMatch) {
+        similarity = Math.max(similarity, 100);
+      }
+
+      return {
+        ...formatSnippet(item),
+        similarity: Math.round(similarity),
+        titleSimilarity: Math.round(titleSimilarity),
+        contentSimilarity: Math.round(contentSimilarity),
+        exactUrlMatch
+      };
+    })
+    .filter(item => item.similarity >= 60)
+    .sort((a, b) => b.similarity - a.similarity);
+
+    res.json({
+      success: true,
+      threshold: 60,
+      hasDuplicates: matches.length > 0,
+      totalMatches: matches.length,
+      matches: matches.slice(0, 5)
+    });
+
+  } catch (error) {
+    console.error("Duplicate check error:", error);
+
+    res.status(500).json({
+      success: false,
+      error: "Failed to check for duplicates."
+    });
+  }
+});
+
+// --------------------------------------------------
 // ADD SNIPPET
+// --------------------------------------------------
+
 app.post("/api/snippets", (req, res) => {
   try {
     const {
@@ -150,7 +568,7 @@ app.post("/api/snippets", (req, res) => {
       !Array.isArray(tags) ||
       tags.length > 30 ||
       !tags.every(
-        (tag) => typeof tag === "string" && tag.length <= 50
+        tag => typeof tag === "string" && tag.length <= 50
       )
     ) {
       return res.status(400).json({
@@ -200,6 +618,7 @@ app.post("/api/snippets", (req, res) => {
       .get(id);
 
     res.status(201).json(formatSnippet(saved));
+
   } catch (error) {
     console.error("Add snippet error:", error);
 
@@ -209,7 +628,10 @@ app.post("/api/snippets", (req, res) => {
   }
 });
 
+// --------------------------------------------------
 // AI SUMMARIZATION
+// --------------------------------------------------
+
 app.post("/api/snippets/:id/summarize", async (req, res) => {
   try {
     if (!openai) {
@@ -287,6 +709,7 @@ Return ONLY valid JSON in this exact structure:
         .trim();
 
       result = JSON.parse(cleaned);
+
     } catch {
       console.error("AI response was not valid JSON:", output);
 
@@ -297,8 +720,8 @@ Return ONLY valid JSON in this exact structure:
       typeof result.summary !== "string" ||
       !Array.isArray(result.keyPoints) ||
       !Array.isArray(result.takeaways) ||
-      !result.keyPoints.every((point) => typeof point === "string") ||
-      !result.takeaways.every((point) => typeof point === "string")
+      !result.keyPoints.every(point => typeof point === "string") ||
+      !result.takeaways.every(point => typeof point === "string")
     ) {
       throw new Error("The AI returned incomplete summary data.");
     }
@@ -331,6 +754,7 @@ Return ONLY valid JSON in this exact structure:
       success: true,
       snippet: formatSnippet(updated)
     });
+
   } catch (error) {
     console.error("AI summarization error:", error);
 
@@ -350,7 +774,10 @@ Return ONLY valid JSON in this exact structure:
   }
 });
 
+// --------------------------------------------------
 // UPDATE SNIPPET
+// --------------------------------------------------
+
 app.put("/api/snippets/:id", (req, res) => {
   try {
     const { id } = req.params;
@@ -398,9 +825,7 @@ app.put("/api/snippets/:id", (req, res) => {
       !validateMetadata({ pageTitle, domain, contextText }) ||
       !Array.isArray(tags) ||
       tags.length > 30 ||
-      !tags.every(
-        (tag) => typeof tag === "string" && tag.length <= 50
-      )
+      !tags.every(tag => typeof tag === "string" && tag.length <= 50)
     ) {
       return res.status(400).json({
         error: "Invalid snippet data."
@@ -448,6 +873,7 @@ app.put("/api/snippets/:id", (req, res) => {
       .get(id);
 
     res.json(formatSnippet(updated));
+
   } catch (error) {
     console.error("Update snippet error:", error);
 
@@ -457,7 +883,10 @@ app.put("/api/snippets/:id", (req, res) => {
   }
 });
 
+// --------------------------------------------------
 // DELETE SNIPPET
+// --------------------------------------------------
+
 app.delete("/api/snippets/:id", (req, res) => {
   try {
     const result = db
@@ -471,8 +900,10 @@ app.delete("/api/snippets/:id", (req, res) => {
     }
 
     res.json({
+      success: true,
       message: "Snippet deleted successfully."
     });
+
   } catch (error) {
     console.error("Delete snippet error:", error);
 
@@ -482,14 +913,20 @@ app.delete("/api/snippets/:id", (req, res) => {
   }
 });
 
+// --------------------------------------------------
 // UNKNOWN ROUTES
+// --------------------------------------------------
+
 app.use((req, res) => {
   res.status(404).json({
     error: "API route not found."
   });
 });
 
+// --------------------------------------------------
 // GLOBAL ERROR HANDLER
+// --------------------------------------------------
+
 app.use((error, req, res, next) => {
   console.error("Server error:", error);
 
@@ -497,6 +934,10 @@ app.use((error, req, res, next) => {
     error: "Internal server error."
   });
 });
+
+// --------------------------------------------------
+// START SERVER
+// --------------------------------------------------
 
 app.listen(PORT, () => {
   console.log(

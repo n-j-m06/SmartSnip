@@ -1,0 +1,133 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartSnip</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">S</div>
+        <div>
+          <h1>SmartSnip</h1>
+          <p>Research capture</p>
+        </div>
+      </div>
+      <span class="status-dot"></span>
+    </header>
+
+    <main>
+      <div class="page-label">CURRENT WEBPAGE</div>
+
+      <div class="page-card">
+        <div class="page-icon">↗</div>
+        <div class="page-info">
+          <div id="pageTitle" class="page-title">Loading webpage...</div>
+          <div id="pageDomain" class="page-domain"></div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="snippetTitle">SNIPPET TITLE</label>
+        <input
+          id="snippetTitle"
+          type="text"
+          maxlength="300"
+          placeholder="Give your research a title"
+        >
+      </div>
+
+      <div class="field">
+        <label for="snippetContent">EXTRACTED CONTENT</label>
+        <textarea
+          id="snippetContent"
+          rows="6"
+          placeholder="Webpage content will appear here..."
+        ></textarea>
+        <div class="field-hint">
+          <span id="characterCount">0 characters</span>
+          <span>Maximum 5,000 characters</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="researchNote">YOUR RESEARCH NOTE</label>
+        <textarea
+          id="researchNote"
+          rows="2"
+          maxlength="2000"
+          placeholder="Why is this useful? Add your thoughts..."
+        ></textarea>
+      </div>
+
+      <div class="field">
+        <div class="label-row">
+          <label for="category">CATEGORY</label>
+          <button id="suggestButton" class="text-button" type="button">
+            ✦ Suggest
+          </button>
+        </div>
+
+        <select id="category">
+          <option value="AI & ML">AI & ML</option>
+          <option value="Programming">Programming</option>
+          <option value="Technology">Technology</option>
+          <option value="Research">Research</option>
+          <option value="Education">Education</option>
+          <option value="Business">Business</option>
+          <option value="Science">Science</option>
+          <option value="Sports">Sports</option>
+          <option value="Other" selected>Other</option>
+        </select>
+        <div id="confidence" class="confidence"></div>
+      </div>
+
+      <div class="field">
+        <div class="label-row">
+          <label for="tags">RESEARCH TAGS</label>
+          <span class="small-label">Comma separated</span>
+        </div>
+        <input
+          id="tags"
+          type="text"
+          placeholder="machine learning, neural networks"
+        >
+      </div>
+
+      <div id="message" class="message hidden"></div>
+
+      <div id="duplicatePanel" class="duplicate-panel hidden">
+        <div class="duplicate-heading">Possible duplicate found</div>
+        <p id="duplicateDescription"></p>
+        <div id="duplicateMatches"></div>
+        <div class="duplicate-actions">
+          <button id="cancelSave" class="secondary-button" type="button">
+            Go back
+          </button>
+          <button id="saveAnyway" class="warning-button" type="button">
+            Save anyway
+          </button>
+        </div>
+      </div>
+
+      <button id="saveButton" class="save-button" type="button">
+        <span>✦</span>
+        Save to SmartSnip
+      </button>
+
+      <div class="footer">
+        <span>Powered by your SmartSnip workspace</span>
+        <span>v1.0.0</span>
+      </div>
+    </main>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

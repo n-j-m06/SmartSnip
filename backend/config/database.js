@@ -1,5 +1,3 @@
-
-
 import Database from "better-sqlite3";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -36,11 +34,7 @@ const existingColumns = db
 const newColumns = {
   pageTitle: "TEXT DEFAULT ''",
   domain: "TEXT DEFAULT ''",
-  contextText: "TEXT DEFAULT ''",
-  aiSummary: "TEXT DEFAULT ''",
-  aiKeyPoints: "TEXT DEFAULT '[]'",
-  aiTakeaways: "TEXT DEFAULT '[]'",
-  summarizedAt: "TEXT DEFAULT ''"
+  contextText: "TEXT DEFAULT ''"
 };
 
 for (const [column, definition] of Object.entries(newColumns)) {

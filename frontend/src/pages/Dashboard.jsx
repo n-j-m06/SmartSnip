@@ -1,5 +1,4 @@
 
-
 import { useMemo } from "react";
 import { useSnippets } from "../context/SnippetContext";
 
@@ -18,6 +17,7 @@ import {
   Loader2,
   AlertCircle,
   Link2,
+  Radio
 } from "lucide-react";
 
 import { Link } from "react-router-dom";
@@ -48,7 +48,7 @@ function formatDate(date) {
     : parsed.toLocaleDateString(undefined, {
         day: "numeric",
         month: "short",
-        year: "numeric",
+        year: "numeric"
       });
 }
 
@@ -72,7 +72,6 @@ export default function Dashboard() {
       .filter(Boolean)
   ).size;
 
-  // Calculate source frequency
   const sourceStats = useMemo(() => {
     const counts = {};
 
@@ -97,60 +96,139 @@ export default function Dashboard() {
       value: snippets.length,
       icon: Bookmark,
       color: "text-violet-400",
-      bg: "bg-violet-500/15",
+      bg: "bg-violet-500/15"
     },
     {
       title: "Unique Sources",
       value: sourceCount,
       icon: Globe,
       color: "text-blue-400",
-      bg: "bg-blue-500/15",
+      bg: "bg-blue-500/15"
     },
     {
       title: "Categories",
       value: categories.size,
       icon: FolderOpen,
       color: "text-emerald-400",
-      bg: "bg-emerald-500/15",
+      bg: "bg-emerald-500/15"
     },
     {
       title: "Favorites",
       value: favoriteCount,
       icon: Star,
       color: "text-yellow-400",
-      bg: "bg-yellow-500/15",
-    },
+      bg: "bg-yellow-500/15"
+    }
+  ];
+
+  const announcements = [
+    "WELCOME ABOARD SMARTSNIP",
+    "Every great discovery begins with curiosity.",
+    "Capture ideas. Connect insights. Build knowledge.",
+    "Your next big idea starts here.",
+    "Save what inspires you. Remember what matters."
   ];
 
   return (
     <div className="p-6 md:p-10 max-w-7xl mx-auto">
 
-      {/* Header */}
+      {/* ROLLING ANNOUNCEMENT HEADER */}
       <div className="flex flex-wrap justify-between items-center gap-4 mb-10">
-        <div>
-          <p className="text-violet-400 text-sm mb-2">
-            YOUR KNOWLEDGE SPACE
+
+        <div className="flex-1 min-w-0">
+
+          <div className="flex items-center gap-2 mb-3">
+            <Radio size={15} className="text-orange-400" />
+
+            <span className="text-orange-400 text-xs font-semibold tracking-[0.25em] uppercase">
+              Your Knowledge Space
+            </span>
+          </div>
+
+          <div className="relative overflow-hidden rounded-xl border border-orange-500/20 bg-[#1D1918] py-5 md:py-6">
+
+            {/* LEFT AND RIGHT FADE */}
+            <div className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#1D1918] to-transparent z-10 pointer-events-none" />
+
+            <div className="absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#1D1918] to-transparent z-10 pointer-events-none" />
+
+            {/* ANNOUNCEMENT */}
+            <div className="flex items-center whitespace-nowrap animate-smart-marquee hover:[animation-play-state:paused]">
+
+              {[0, 1].map((copy) => (
+                <div
+                  key={copy}
+                  className="flex items-center shrink-0"
+                  aria-hidden={copy === 1}
+                >
+                  {announcements.map((message, index) => (
+                    <div
+                      key={`${copy}-${index}`}
+                      className="flex items-center shrink-0"
+                    >
+                      <span
+                        className={`mx-5 md:mx-8 text-lg md:text-2xl font-bold tracking-wide ${
+                          index === 0
+                            ? "text-orange-400"
+                            : "text-orange-100"
+                        }`}
+                      >
+                        {message}
+                      </span>
+
+                      <span className="text-orange-500 text-xl">
+                        ✦
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+
+            </div>
+          </div>
+
+          <p className="text-gray-500 text-xs mt-2">
+            A little inspiration for your next discovery.
           </p>
 
-          <h1 className="text-3xl font-bold">
-            Welcome to SmartSnip <span>👋</span>
-          </h1>
-
-          <p className="text-gray-400 mt-2">
-            Your research, organized in one place.
-          </p>
         </div>
 
         <Link
           to="/snippets"
-          className="bg-violet-600 hover:bg-violet-500 px-5 py-3 rounded-xl text-sm font-semibold transition"
+          className="bg-violet-600 hover:bg-violet-500 px-5 py-3 rounded-xl text-sm font-semibold transition shrink-0"
         >
           <Plus size={17} className="inline mr-2" />
           Add Snippet
         </Link>
+
       </div>
 
-      {/* Backend Error */}
+      {/* MARQUEE ANIMATION */}
+      <style>{`
+        @keyframes smartSnipMarquee {
+          from {
+            transform: translateX(0);
+          }
+
+          to {
+            transform: translateX(-50%);
+          }
+        }
+
+        .animate-smart-marquee {
+          width: max-content;
+          animation: smartSnipMarquee 38s linear infinite;
+          will-change: transform;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .animate-smart-marquee {
+            animation: none;
+          }
+        }
+      `}</style>
+
+      {/* BACKEND ERROR */}
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-xl p-4 mb-6 flex items-center gap-3">
           <AlertCircle size={19} />
@@ -158,7 +236,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Statistics */}
+      {/* STATISTICS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-10">
         {stats.map((stat) => {
           const Icon = stat.icon;
@@ -188,8 +266,9 @@ export default function Dashboard() {
         })}
       </div>
 
-      {/* Research Companion */}
+      {/* RESEARCH COMPANION */}
       <div className="bg-gradient-to-r from-violet-700/30 to-blue-700/20 border border-violet-400/20 rounded-2xl p-7 mb-10">
+
         <div className="flex items-center gap-3 mb-3">
           <Sparkles className="text-violet-300" />
 
@@ -216,22 +295,25 @@ export default function Dashboard() {
         </Link>
       </div>
 
+      {/* LOADING AND DASHBOARD CONTENT */}
       {loading ? (
         <div className="py-16 text-center">
           <Loader2
             size={30}
             className="animate-spin text-violet-400 mx-auto mb-3"
           />
+
           <p className="text-gray-400 text-sm">
             Loading your research dashboard...
           </p>
         </div>
       ) : (
         <>
-          {/* Main Dashboard Sections */}
+
+          {/* MAIN DASHBOARD SECTIONS */}
           <div className="grid lg:grid-cols-3 gap-6 mb-10">
 
-            {/* Recently Captured */}
+            {/* RECENTLY CAPTURED */}
             <div className="lg:col-span-2">
 
               <div className="flex justify-between items-center mb-5">
@@ -256,6 +338,7 @@ export default function Dashboard() {
 
               {recent.length === 0 ? (
                 <div className="bg-[#1B1730] border border-dashed border-white/20 rounded-2xl p-12 text-center">
+
                   <Bookmark
                     className="mx-auto text-violet-400 mb-4"
                     size={35}
@@ -288,6 +371,7 @@ export default function Dashboard() {
                         className="bg-[#1B1730] border border-white/10 rounded-2xl p-6 hover:border-violet-500/40 transition"
                       >
                         <div className="flex justify-between items-center gap-2">
+
                           <span className="text-xs text-violet-300 bg-violet-500/10 px-3 py-1 rounded-full">
                             {snippet.category}
                           </span>
@@ -366,8 +450,9 @@ export default function Dashboard() {
               )}
             </div>
 
-            {/* Top Sources */}
+            {/* TOP SOURCES */}
             <div>
+
               <div className="mb-5">
                 <h2 className="text-xl font-bold">
                   Top Sources
@@ -379,6 +464,7 @@ export default function Dashboard() {
               </div>
 
               <div className="bg-[#1B1730] border border-white/10 rounded-2xl p-5">
+
                 {sourceStats.length === 0 ? (
                   <div className="text-center py-8">
                     <Globe
@@ -398,6 +484,7 @@ export default function Dashboard() {
 
                       return (
                         <div key={source.domain}>
+
                           <div className="flex justify-between items-center gap-2 mb-2">
                             <span className="text-sm text-gray-200 truncate">
                               {source.domain}
@@ -412,7 +499,7 @@ export default function Dashboard() {
                             <div
                               className="h-full rounded-full bg-gradient-to-r from-violet-600 to-blue-500"
                               style={{
-                                width: `${percentage}%`,
+                                width: `${percentage}%`
                               }}
                             />
                           </div>
@@ -423,9 +510,11 @@ export default function Dashboard() {
                 )}
               </div>
 
-              {/* Favorites Summary */}
+              {/* FAVORITES SUMMARY */}
               <div className="bg-[#1B1730] border border-white/10 rounded-2xl p-5 mt-5">
+
                 <div className="flex items-center gap-3">
+
                   <div className="p-3 bg-yellow-500/10 rounded-xl">
                     <Star
                       className="text-yellow-400"

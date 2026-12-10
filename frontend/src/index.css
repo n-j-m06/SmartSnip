@@ -1,22 +1,266 @@
+
 @import "tailwindcss";
 
-:root {
-  font-family: Inter, system-ui, sans-serif;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
+/* GLOBAL STYLES */
+html {
+  scroll-behavior: smooth;
 }
 
 * {
   box-sizing: border-box;
 }
 
-html {
-  scroll-behavior: smooth;
-}
-
 body {
   margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
+  overflow-x: hidden;
+  background: #050816;
+  color: white;
+  font-family: Inter, sans-serif;
+}
+
+body::-webkit-scrollbar {
+  width: 8px;
+}
+
+body::-webkit-scrollbar-thumb {
+  background: #1e3a8a;
+  border-radius: 20px;
+}
+
+/* EXISTING EFFECTS */
+.hero-overlay {
+  background: linear-gradient(
+    rgba(2, 6, 23, 0.55),
+    rgba(2, 6, 23, 0.72)
+  );
+}
+
+.glass {
+  backdrop-filter: blur(30px) saturate(180%);
+  background: rgba(10, 15, 30, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 20px 80px rgba(0, 0, 0, 0.45);
+}
+
+.glow {
+  box-shadow: 0 0 40px rgba(56, 189, 248, 0.35);
+}
+
+.hero-title {
+  font-family: "Space Grotesk", sans-serif;
+  letter-spacing: -3px;
+  font-weight: 500;
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-title::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.18),
+    transparent
+  );
+  animation: shine 8s linear infinite;
+}
+
+@keyframes shine {
+  0% {
+    left: -100%;
+  }
+
+  100% {
+    left: 160%;
+  }
+}
+
+/* =========================================
+   VIOLET THEME
+========================================= */
+
+html[data-theme="violet"] body {
+  background: #100D20;
+  color: #FFFFFF;
+}
+
+html[data-theme="violet"] body::-webkit-scrollbar-thumb {
+  background: #6D4AFF;
+}
+
+/* Announcement label */
+html[data-theme="violet"] .text-orange-400 {
+  color: #A78BFA;
+}
+
+/* Announcement ticker container */
+html[data-theme="violet"] div:has(> .animate-smart-marquee) {
+  background: #1B1730 !important;
+  border-color: rgba(139, 92, 246, 0.35) !important;
+}
+
+/* Scrolling announcement text */
+html[data-theme="violet"] .animate-smart-marquee .text-orange-400 {
+  color: #C4B5FD !important;
+}
+
+html[data-theme="violet"] .animate-smart-marquee .text-orange-100 {
+  color: #E9E2FF !important;
+}
+
+/* Scrolling separators */
+html[data-theme="violet"] .animate-smart-marquee .text-orange-500 {
+  color: #8B5CF6 !important;
+}
+
+/* Ticker fade edges */
+html[data-theme="violet"] div:has(> .animate-smart-marquee) > div {
+  --ticker-background: #1B1730;
+  background-image: linear-gradient(
+    to right,
+    var(--ticker-background),
+    transparent
+  );
+}
+
+html[data-theme="violet"] div:has(> .animate-smart-marquee) > div:nth-child(2) {
+  background-image: linear-gradient(
+    to left,
+    #1B1730,
+    transparent
+  );
+}
+
+/* Caption */
+html[data-theme="violet"] .text-gray-500 {
+  color: #9B91B8;
+}
+
+/* =========================================
+   CHARCOAL EMBER THEME
+========================================= */
+
+html[data-theme="ember"] body {
+  background: #171717;
+  color: #F5F0EB;
+}
+
+html[data-theme="ember"] body::-webkit-scrollbar-thumb {
+  background: #F97316;
+}
+
+/* Main backgrounds */
+html[data-theme="ember"] [class~="bg-[#100D20]"] {
+  background-color: #171717 !important;
+}
+
+html[data-theme="ember"] [class~="bg-[#171329]"] {
+  background-color: #202020 !important;
+}
+
+html[data-theme="ember"] [class~="bg-[#1B1730]"] {
+  background-color: #242424 !important;
+}
+
+/* Violet backgrounds become orange */
+html[data-theme="ember"] [class~="bg-violet-600"] {
+  background-color: #F97316 !important;
+}
+
+html[data-theme="ember"] [class~="bg-violet-500"] {
+  background-color: #EA580C !important;
+}
+
+/* Text accents */
+html[data-theme="ember"] [class~="text-violet-400"],
+html[data-theme="ember"] [class~="text-violet-300"] {
+  color: #FDBA74 !important;
+}
+
+html[data-theme="ember"] [class~="text-violet-500"] {
+  color: #F97316 !important;
+}
+
+/* Borders */
+html[data-theme="ember"] [class~="border-violet-400/20"] {
+  border-color: rgba(249, 115, 22, 0.25) !important;
+}
+
+/* Gradient accents */
+html[data-theme="ember"] [class~="from-violet-600/30"] {
+  --tw-gradient-from: rgba(249, 115, 22, 0.22) var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgba(249, 115, 22, 0) var(--tw-gradient-to-position) !important;
+}
+
+html[data-theme="ember"] [class~="shadow-violet-900/30"] {
+  --tw-shadow-color: rgba(249, 115, 22, 0.15) !important;
+}
+
+/* Ticker remains Charcoal Ember */
+html[data-theme="ember"] div:has(> .animate-smart-marquee) {
+  background: #1D1918 !important;
+  border-color: rgba(249, 115, 22, 0.3) !important;
+}
+
+html[data-theme="ember"] .animate-smart-marquee .text-orange-400 {
+  color: #F97316 !important;
+}
+
+html[data-theme="ember"] .animate-smart-marquee .text-orange-100 {
+  color: #FFF1E6 !important;
+}
+
+html[data-theme="ember"] .animate-smart-marquee .text-orange-500 {
+  color: #FDBA74 !important;
+}
+
+/* Ticker fade edges */
+html[data-theme="ember"] div:has(> .animate-smart-marquee) > div {
+  background-image: linear-gradient(
+    to right,
+    #1D1918,
+    transparent
+  );
+}
+
+html[data-theme="ember"] div:has(> .animate-smart-marquee) > div:nth-child(2) {
+  background-image: linear-gradient(
+    to left,
+    #1D1918,
+    transparent
+  );
+}
+
+/* Selection */
+html[data-theme="ember"] ::selection {
+  background: #F97316;
+  color: #171717;
+}
+
+/* MARQUEE ANIMATION */
+@keyframes smartSnipMarquee {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-smart-marquee {
+  width: max-content;
+  animation: smartSnipMarquee 38s linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-smart-marquee {
+    animation: none;
+  }
 }
