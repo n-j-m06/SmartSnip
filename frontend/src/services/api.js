@@ -11,7 +11,7 @@ const api = axios.create({
 // Automatically attach the login token
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem("smartsnip_token");
+    const token = sessionStorage.getItem("smartsnip_token");
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;

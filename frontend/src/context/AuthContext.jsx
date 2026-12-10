@@ -20,7 +20,7 @@ export function AuthProvider({ children }) {
     let active = true;
 
     const verifySession = async () => {
-      const token = localStorage.getItem("smartsnip_token");
+      const token = sessionStorage.getItem("smartsnip_token");
 
       if (!token) {
         if (active) setAuthLoading(false);
@@ -34,7 +34,7 @@ export function AuthProvider({ children }) {
           setUser(response.data.user);
         }
       } catch {
-        localStorage.removeItem("smartsnip_token");
+        sessionStorage.removeItem("smartsnip_token");
 
         if (active) {
           setUser(null);
@@ -59,7 +59,7 @@ export function AuthProvider({ children }) {
       password,
     });
 
-    localStorage.setItem("smartsnip_token", response.data.token);
+    sessionStorage.setItem("smartsnip_token", response.data.token);
     setUser(response.data.user);
 
     return response.data.user;
@@ -76,7 +76,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
-    localStorage.removeItem("smartsnip_token");
+    sessionStorage.removeItem("smartsnip_token");
     setUser(null);
   };
 

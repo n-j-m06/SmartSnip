@@ -152,7 +152,7 @@ async function handleLogin(event) {
 
     authToken = data.token;
 
-    await chrome.storage.local.set({
+    await chrome.storage.session.set({
       [TOKEN_KEY]: data.token,
       [USER_KEY]: data.user
     });
@@ -185,7 +185,7 @@ async function handleLogin(event) {
 async function logout() {
   authToken = null;
 
-  await chrome.storage.local.remove([
+  await chrome.storage.session.remove([
     TOKEN_KEY,
     USER_KEY
   ]);
@@ -207,7 +207,7 @@ async function initializeAuthentication() {
   elements.captureView.classList.add("hidden");
 
   try {
-    const stored = await chrome.storage.local.get([
+    const stored = await chrome.storage.session.get([
       TOKEN_KEY,
       USER_KEY
     ]);
@@ -223,7 +223,7 @@ async function initializeAuthentication() {
       method: "GET"
     });
 
-    await chrome.storage.local.set({
+    await chrome.storage.session.set({
       [USER_KEY]: response.user
     });
 
@@ -234,7 +234,7 @@ async function initializeAuthentication() {
 
     authToken = null;
 
-    await chrome.storage.local.remove([
+    await chrome.storage.session.remove([
       TOKEN_KEY,
       USER_KEY
     ]);
