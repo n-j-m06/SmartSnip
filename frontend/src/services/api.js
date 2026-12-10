@@ -1,4 +1,5 @@
 
+i
 import axios from "axios";
 
 const api = axios.create({
@@ -8,10 +9,10 @@ const api = axios.create({
   }
 });
 
-// Automatically attach the login token
+// Automatically attach the session token
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem("smartsnip_token");
+    const token = sessionStorage.getItem("smartsnip_token");
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
