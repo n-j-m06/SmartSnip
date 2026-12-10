@@ -14,22 +14,34 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174",
+  process.env.FRONTEND_URL
+].filter(Boolean);
+
 app.use(cors({
   origin: (origin, callback) => {
-    const frontendOrigin =
-      process.env.FRONTEND_URL || "http://localhost:5173";
-
-    if (
-      !origin ||
-      origin === frontendOrigin ||
-      origin.startsWith("chrome-extension://")
-    ) {
+    if (!origin) {
       return callback(null, true);
     }
 
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    if (origin.startsWith("chrome-extension://")) {
+      return callback(null, true);
+    }
+
+    console.error("Blocked CORS origin:", origin);
     return callback(new Error("Origin not allowed by CORS."));
   }
 }));
+
 
 app.use(express.json({ limit: "1mb" }));
 const openai = process.env.OPENAI_API_KEY
